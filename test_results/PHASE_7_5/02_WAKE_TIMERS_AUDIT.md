@@ -1,84 +1,84 @@
-# Аудит 2: жизненный цикл WAKE_TIMERS, утечки памяти и сравнение хранилищ
+# Audit 2: WAKE_TIMERS Lifecycle, Memory Leaks, and Storage Comparison
 
-**Модуль:** `io.github.gdacoff.killthefrizz.sleeping.IdleChecker`  
-**Поле:** `private static final Map<UUID, Long> WAKE_TIMERS = new ConcurrentHashMap<>();`  
-**Режим аудита:** READ-ONLY.  
+**Module:** `io.github.gdacoff.killthefrizz.sleeping.IdleChecker`  
+**Field:** `private static final Map<UUID, Long> WAKE_TIMERS = new ConcurrentHashMap<>();`  
+**Audit Mode:** READ-ONLY.  
 
 ---
 
-## 1. Карта обращений к `WAKE_TIMERS`
+## 1. Map of Accesses to `WAKE_TIMERS`
 
-В текущем коде Phase 7.1 выявлены следующие точки взаимодействия с `WAKE_TIMERS`:
+In the current Phase 7.1 code, the following interaction points with `WAKE_TIMERS` were identified:
 
-| Файл | Строка | Операция | Описание |
+| File | Line | Operation | Description |
 |---|---|---|---|
-| [`IdleChecker.java:26`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L26) | Инициализация | `new ConcurrentHashMap<>()` | Статическое хранилище в памяти JVM. |
-| [`IdleChecker.java:150`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L150) | `wakeUp(UUID, long, int)` | `WAKE_TIMERS.put(uuid, gameTime + ticks)` | Запись таймера принудительного пробуждения. |
-| [`IdleChecker.java:155`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L155) | `isForceAwake(...)` | `Long until = WAKE_TIMERS.get(uuid)` | Чтение таймера при каждой проверке `shouldSleep()`. |
-| [`IdleChecker.java:160`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L160) | `isForceAwake(...)` | `WAKE_TIMERS.remove(uuid)` | Удаление записи **только при обнаружении истечения**. |
-| [`SleepingWakeupEvents.java:30`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepingWakeupEvents.java#L30) | `onDamage` | `wakeUp(mob, 100)` | Урон сущности. |
-| [`SleepingWakeupEvents.java:60, 71`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepingWakeupEvents.java#L60) | `onExplosionDetonate` | `wakeUp(mob, 40)` | Детонация взрыва (сущности в радиусе). |
-| [`SleepingWakeupEvents.java:104`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepingWakeupEvents.java#L104) | `wakeNearby` | `wakeUp(mob, 40)` | Разрушение блоков рядом с мобом. |
+| [`IdleChecker.java:26`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L26) | Initialization | `new ConcurrentHashMap<>()` | Static storage in JVM memory. |
+| [`IdleChecker.java:150`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L150) | `wakeUp(UUID, long, int)` | `WAKE_TIMERS.put(uuid, gameTime + ticks)` | Writes forced-wakeup timer. |
+| [`IdleChecker.java:155`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L155) | `isForceAwake(...)` | `Long until = WAKE_TIMERS.get(uuid)` | Reads timer on every `shouldSleep()` check. |
+| [`IdleChecker.java:160`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L160) | `isForceAwake(...)` | `WAKE_TIMERS.remove(uuid)` | Removes entry **only when expiration is observed**. |
+| [`SleepingWakeupEvents.java:30`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepingWakeupEvents.java#L30) | `onDamage` | `wakeUp(mob, 100)` | Entity damage. |
+| [`SleepingWakeupEvents.java:60, 71`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepingWakeupEvents.java#L60) | `onExplosionDetonate` | `wakeUp(mob, 40)` | Explosion detonation (entities in radius). |
+| [`SleepingWakeupEvents.java:104`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepingWakeupEvents.java#L104) | `wakeNearby` | `wakeUp(mob, 40)` | Block breaking near a mob. |
 
 ---
 
-## 2. Анализ жизненного цикла и скрытая утечка памяти (Memory Leak)
+## 2. Lifecycle Analysis and Hidden Memory Leak
 
-### Сценарий 1: Смерть сущности (Entity Death)
-1. Моб получает урон (например, первый удар меча игрока).
-2. Вызывается `SleepingWakeupEvents.onDamage()` -> `wakeUp(mob.getUUID(), gameTime + 100)`. Запись помещается в `WAKE_TIMERS`.
-3. Следующим ударом через 10 тиков моб погибает (`mob.die()`) и удаляется из мира (`entity.discard()`).
-4. **Результат:** Метод `isForceAwake()` для погибшей сущности **больше никогда не будет вызван**. Условие `currentGameTime >= until` на строке 159 никогда не выполнится.
-5. **Последствие:** Запись `(UUID, Long)` остаётся в `WAKE_TIMERS` **навсегда**.
+### Scenario 1: Entity Death
+1. A mob takes damage (e.g., first hit from a player's sword).
+2. `SleepingWakeupEvents.onDamage()` -> `wakeUp(mob.getUUID(), gameTime + 100)` is called. The entry is placed in `WAKE_TIMERS`.
+3. On the next hit 10 ticks later, the mob dies (`mob.die()`) and is removed from the world (`entity.discard()`).
+4. **Result:** `isForceAwake()` will **never be called again** for the dead entity. The condition `currentGameTime >= until` on line 159 will never execute.
+5. **Consequence:** The `(UUID, Long)` entry stays in `WAKE_TIMERS` **forever**.
 
-### Сценарий 2: Выгрузка чанка (Chunk Unload)
-1. Мобы в чанке получают урон или пугаются взрыва, получая таймер на 100 тиков.
-2. Игрок телепортируется или улетает; чанк выгружается через 20 тиков.
-3. Мобы в выгруженном чанке не тикают. Записи остаются в `WAKE_TIMERS`.
-4. Если чанк никогда не загрузится повторно (или загрузится спустя часы), записи продолжают занимать память в куче.
+### Scenario 2: Chunk Unload
+1. Mobs in a chunk take damage or are startled by an explosion, receiving a 100-tick timer.
+2. The player teleports or flies away; the chunk unloads 20 ticks later.
+3. Mobs in an unloaded chunk do not tick. Entries remain in `WAKE_TIMERS`.
+4. If the chunk is never loaded again (or loads hours later), the entries continue occupying heap memory.
 
-### Сценарий 3: Смена измерения (Dimension Change)
-1. При переходе сущности через портал в Nether объект `Entity` в Overworld удаляется, а в Nether создаётся новый экземпляр с тем же UUID.
-2. `gameTime` в разных измерениях может иметь разный базовый отсчёт, если миры рассинхронизированы.
+### Scenario 3: Dimension Change
+1. When an entity travels through a portal to the Nether, the `Entity` object in the Overworld is removed and a new instance with the same UUID is created in the Nether.
+2. `gameTime` across different dimensions may have different base counts if worlds are desynchronized.
 
-### Сценарий 4: Конкурентный доступ из потоков
-- `WAKE_TIMERS` объявлен как `ConcurrentHashMap`, что защищает от фатального `ConcurrentModificationException`.
-- Однако мир Minecraft тикает в одном потоке (`Server Thread`), а события NeoForge (`LivingDamageEvent`, `BlockEvent`) также диспетчеризируются в основном потоке. Использование тяжёлой синхронизированной структуры `ConcurrentHashMap` с сегментными блокировками для однопоточного цикла является избыточным оверхедом.
+### Scenario 4: Concurrent Thread Access
+- `WAKE_TIMERS` is declared as `ConcurrentHashMap`, which prevents a fatal `ConcurrentModificationException`.
+- However, the Minecraft world ticks on a single thread (`Server Thread`), and NeoForge events (`LivingDamageEvent`, `BlockEvent`) are also dispatched on the main thread. Using a heavy synchronized `ConcurrentHashMap` structure with segment locks for a single-threaded loop is unnecessary overhead.
 
-**Вывод:** Текущая реализация `WAKE_TIMERS` представляет собой **тихую утечку памяти**, растущую пропорционально количеству убитых/деспавнившихся мобов за аптайм сервера.
+**Conclusion:** The current `WAKE_TIMERS` implementation constitutes a **silent memory leak** that grows proportionally to the number of killed/despawned mobs over server uptime.
 
 ---
 
-## 3. Сравнительный анализ архитектурных вариантов
+## 3. Comparative Analysis of Architectural Options
 
-| Критерий | Вариант А: Текущий `ConcurrentHashMap<UUID, Long>` | Вариант B: `@Unique` примитивное поле в `MobMixin` | Вариант C: NeoForge `AttachmentType<Long>` |
+| Criterion | Option A: Current `ConcurrentHashMap<UUID, Long>` | Option B: `@Unique` primitive field in `MobMixin` | Option C: NeoForge `AttachmentType<Long>` |
 |---|---|---|---|
-| **Стоимость доступа (Latency)** | **Высокая (~25–45 ns)**: вызов `mob.getUUID()`, хеширование 128 бит, обход бакетов, боксинг `Long`. | **Минимальная (~0.5–1 ns)**: прямое чтение примитивного поля `long` из L1 кэша CPU. | **Средняя (~8–15 ns)**: вызов `mob.getData(ATTACHMENT_TYPE)` через массив вложений сущности. |
-| **Утечка памяти (GC Lifecycle)** | **ЕСТЬ (Критическая)**: статический Map удерживает UUID мёртвых мобов. | **НЕТ (Идеально)**: поле живёт и умирает вместе с экземпляром `Mob`. При GC удаляется автоматически. | **НЕТ**: данные привязаны к жизненному циклу сущности через `DataAttachment`. |
-| **Потокобезопасность** | Избыточная (CAS в ConcurrentHashMap). | Безопасно: тикование сущностей происходит строго в `Server Thread`. | Безопасно: потокобезопасность обеспечивается NeoForge. |
-| **Сохранение при выгрузке (Persistence)** | Теряется при перезапуске сервера (статическая память). | Сбрасывается в 0 при выгрузке (что для 2-секундного таймера пробуждения идеально). | Может автоматически сохраняться в NBT чанка при необходимости. |
-| **Совместимость с другими модами** | Риск утечки кучи при длительной работе сервера. | 100% изоляция: поле скрыто под префиксом `ktf$`. Никаких конфликтов. | 100% совместимость со стандартами NeoForge 21.1+. |
-| **Сложность реализации** | Текущая (уже написана, но дефектна). | **Простейшая (5 строк кода в Mixin)**. | Средняя (регистрация DeferredRegister AttachmentType). |
+| **Access Cost (Latency)** | **High (~25–45 ns)**: `mob.getUUID()` call, 128-bit hashing, bucket traversal, `Long` boxing. | **Minimal (~0.5–1 ns)**: direct primitive `long` field read from CPU L1 cache. | **Medium (~8–15 ns)**: `mob.getData(ATTACHMENT_TYPE)` lookup via entity attachment array. |
+| **Memory Leak (GC Lifecycle)** | **YES (Critical)**: static Map retains UUIDs of dead mobs. | **NO (Ideal)**: field lives and dies with the `Mob` instance. Reclaimed automatically on GC. | **NO**: data is bound to the entity lifecycle via `DataAttachment`. |
+| **Thread Safety** | Redundant (CAS in ConcurrentHashMap). | Safe: entity ticking occurs strictly on `Server Thread`. | Safe: thread safety provided by NeoForge. |
+| **Persistence Across Unload** | Lost on server restart (static memory). | Resets to 0 on unload (ideal for a 2-second wake timer). | Can automatically persist to chunk NBT if needed. |
+| **Compatibility with Other Mods** | Heap leak risk during long server runs. | 100% isolated: field hidden under `ktf$` prefix. Zero conflicts. | 100% compliant with NeoForge 21.1+ standards. |
+| **Implementation Complexity** | Current (already written, but defective). | **Simplest (5 lines of code in Mixin)**. | Medium (DeferredRegister AttachmentType registration). |
 
 ---
 
-## 4. Рекомендация и обоснование выбора
+## 4. Recommendation and Selection Rationale
 
-### Выбор: **Вариант B (`@Unique` поле в `MobMixin`)**
+### Choice: **Option B (`@Unique` field in `MobMixin`)**
 
-### Техническое обоснование:
-1. **Нулевой оверхед на обращение:** Таймер принудительного пробуждения проверяется **каждый тик на каждом мобе**. Замена хеш-таблицы на прямое поле `private long ktf$wakeUntilTick = 0L;` устраняет:
-   - вызов `getUUID()`;
-   - хеширование двух 64-битных чисел UUID;
-   - создание объектов узлов `Node` в `ConcurrentHashMap`;
-   - автобоксинг `long` в `Long`.
-2. **Абсолютная защита от утечек памяти:** Когда сущность умирает, сгорает в лаве или деспавнится, JVM сборщик мусора очищает её целиком вместе с полем `ktf$wakeUntilTick`. Не требуется никаких фоновых задач очистки или `WeakHashMap`.
-3. **Семантическая точность:** Таймер пробуждения (40–100 тиков / 2–5 секунд) является временным переходным состоянием ("transient state"). Его бессмысленно сериализовать на диск через `AttachmentType` с NBT-сохранением.
-4. **Реализация интерфейса Duck-Typing:**
+### Technical Rationale:
+1. **Zero access overhead:** The forced-wakeup timer is checked **every tick on every mob**. Replacing the hash table with a direct `private long ktf$wakeUntilTick = 0L;` field eliminates:
+   - calling `getUUID()`;
+   - hashing two 64-bit UUID numbers;
+   - allocating `Node` objects in `ConcurrentHashMap`;
+   - autoboxing `long` to `Long`.
+2. **Absolute protection against memory leaks:** When an entity dies, burns in lava, or despawns, the JVM garbage collector reclaims it entirely along with the `ktf$wakeUntilTick` field. No background cleanup tasks or `WeakHashMap` are needed.
+3. **Semantic accuracy:** The wakeup timer (40–100 ticks / 2–5 seconds) is a temporary transient state. Persisting it to disk via `AttachmentType` with NBT serialization makes no sense.
+4. **Duck-Typing Interface Implementation:**
    ```java
    public interface ForceAwakeBridge {
        void ktf$setWakeUntil(long tick);
        boolean ktf$isForceAwake(long currentTick);
    }
    ```
-   В `MobMixin` реализуется этот интерфейс, позволяя `SleepingWakeupEvents` вызывать `((ForceAwakeBridge) mob).ktf$setWakeUntil(...)` без оверхеда.
+   This interface is implemented in `MobMixin`, allowing `SleepingWakeupEvents` to call `((ForceAwakeBridge) mob).ktf$setWakeUntil(...)` with zero overhead.

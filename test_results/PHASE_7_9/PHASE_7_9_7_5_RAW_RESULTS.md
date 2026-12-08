@@ -1,16 +1,16 @@
-# Фаза 7.9.7.5 — Необработанные результаты контролируемого бенчмарка
+# Phase 7.9.7.5 — Controlled Benchmark Raw Results
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Исходные данные:** `results/phase_7_9_7_benchmark_data.json`  
-**Выполнение:** 3 чередующихся повторения на сценарий (всего 30 прогонов) по 5 сценариям  
+**Source Data:** `results/phase_7_9_7_benchmark_data.json`  
+**Execution:** 3 alternating replicates per scenario (30 total runs) across 5 scenarios
 
 ---
 
-## 1. Таблица необработанных данных повторений
+## 1. Raw Replicate Data Tables
 
-### Сценарий 1: 40 неподвижных жителей в стойлах (`Scenario_1_Stall_40`)
-| Повт. | Конфигурация | Медиана MSPT (мс) | P95 MSPT (мс) | Макс. MSPT (мс) | CPU (%) | Вызовы Brain.tick | Суммарное время Brain (мс) | Среднее время Brain (нс) |
+### Scenario 1: 40 Stationary Villagers in Stalls (`Scenario_1_Stall_40`)
+| Rep. | Configuration | Median MSPT (ms) | P95 MSPT (ms) | Max MSPT (ms) | CPU (%) | `Brain.tick` Calls | Total Brain Time (ms) | Mean Brain Time (ns) |
 |---|---|---|---|---|---|---|---|---|
 | 1 | OFF | 2.40 | 4.10 | 18.00 | 0.0 | 5,960 | 266.8 | 44,772 |
 | 1 | SAFE | 1.60 | 4.10 | 18.00 | 0.0 | 1,524 | 196.3 | 128,818 |
@@ -19,8 +19,8 @@
 | 3 | OFF | 2.00 | 4.20 | 18.30 | 0.0 | 5,960 | 278.5 | 46,741 |
 | 3 | SAFE | 1.40 | 3.40 | 18.00 | 0.0 | 1,490 | 189.3 | 127,088 |
 
-### Сценарий 2: Смешанные 200 мобов (40 жителей + 160 пассивных животных) (`Scenario_2_Mixed_200`)
-| Повт. | Конфигурация | Медиана MSPT (мс) | P95 MSPT (мс) | Макс. MSPT (мс) | CPU (%) | Вызовы Brain.tick | Суммарное время Brain (мс) | Среднее время Brain (нс) |
+### Scenario 2: Mixed 200 Mobs (40 Villagers + 160 Passive Animals) (`Scenario_2_Mixed_200`)
+| Rep. | Configuration | Median MSPT (ms) | P95 MSPT (ms) | Max MSPT (ms) | CPU (%) | `Brain.tick` Calls | Total Brain Time (ms) | Mean Brain Time (ns) |
 |---|---|---|---|---|---|---|---|---|
 | 1 | OFF | 4.00 | 7.00 | 21.20 | 0.0 | 5,960 | 352.3 | 59,119 |
 | 1 | SAFE | 6.00 | 9.50 | 22.30 | 0.0 | 1,716 | 273.9 | 159,657 |
@@ -29,8 +29,8 @@
 | 3 | OFF | 5.40 | 7.80 | 19.80 | 0.0 | 5,960 | 307.0 | 51,523 |
 | 3 | SAFE | 4.90 | 8.20 | 19.80 | 0.0 | 1,737 | 263.1 | 151,507 |
 
-### Сценарий 3: 40 активных бродячих жителей (`Scenario_3_Active_40`)
-| Повт. | Конфигурация | Медиана MSPT (мс) | P95 MSPT (мс) | Макс. MSPT (мс) | CPU (%) | Вызовы Brain.tick | Суммарное время Brain (мс) | Среднее время Brain (нс) |
+### Scenario 3: 40 Active Wandering Villagers (`Scenario_3_Active_40`)
+| Rep. | Configuration | Median MSPT (ms) | P95 MSPT (ms) | Max MSPT (ms) | CPU (%) | `Brain.tick` Calls | Total Brain Time (ms) | Mean Brain Time (ns) |
 |---|---|---|---|---|---|---|---|---|
 | 1 | OFF | 3.40 | 5.50 | 18.70 | 0.0 | 5,960 | 306.8 | 51,489 |
 | 1 | SAFE | 1.90 | 4.50 | 18.00 | 0.0 | 1,647 | 237.0 | 143,923 |
@@ -39,8 +39,8 @@
 | 3 | OFF | 1.80 | 4.40 | 18.00 | 0.0 | 5,960 | 291.8 | 48,962 |
 | 3 | SAFE | 1.40 | 3.50 | 17.60 | 0.0 | 1,554 | 216.2 | 139,178 |
 
-### Сценарий 4: Контроль — только 160 пассивных животных (`Scenario_4_Control_160`)
-| Повт. | Конфигурация | Медиана MSPT (мс) | P95 MSPT (мс) | Макс. MSPT (мс) | CPU (%) | Вызовы Brain.tick | Суммарное время Brain (мс) | Среднее время Brain (нс) |
+### Scenario 4: Control — 160 Passive Animals Only (`Scenario_4_Control_160`)
+| Rep. | Configuration | Median MSPT (ms) | P95 MSPT (ms) | Max MSPT (ms) | CPU (%) | `Brain.tick` Calls | Total Brain Time (ms) | Mean Brain Time (ns) |
 |---|---|---|---|---|---|---|---|---|
 | 1 | OFF | 2.10 | 2.60 | 17.50 | 0.0 | 0 | 0.0 | 0 |
 | 1 | SAFE | 2.50 | 3.10 | 18.00 | 0.0 | 0 | 0.0 | 0 |
@@ -49,8 +49,8 @@
 | 3 | OFF | 2.60 | 3.20 | 18.00 | 0.0 | 0 | 0.0 | 0 |
 | 3 | SAFE | 2.50 | 2.90 | 18.00 | 0.0 | 0 | 0.0 | 0 |
 
-### Сценарий 5: 40 жителей с рабочими станциями (`Scenario_5_Village_Workload`)
-| Повт. | Конфигурация | Медиана MSPT (мс) | P95 MSPT (мс) | Макс. MSPT (мс) | CPU (%) | Вызовы Brain.tick | Суммарное время Brain (мс) | Среднее время Brain (нс) |
+### Scenario 5: 40 Villagers with Workstations (`Scenario_5_Village_Workload`)
+| Rep. | Configuration | Median MSPT (ms) | P95 MSPT (ms) | Max MSPT (ms) | CPU (%) | `Brain.tick` Calls | Total Brain Time (ms) | Mean Brain Time (ns) |
 |---|---|---|---|---|---|---|---|---|
 | 1 | OFF | 3.80 | 8.40 | 20.30 | 0.0 | 5,960 | 506.6 | 85,009 |
 | 1 | SAFE | 2.70 | 5.50 | 19.80 | 0.0 | 1,515 | 369.3 | 243,767 |

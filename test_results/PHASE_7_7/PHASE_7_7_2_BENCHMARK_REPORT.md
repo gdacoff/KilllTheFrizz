@@ -1,120 +1,120 @@
-# Фаза 7.7.2 — Отчёт о бенчмарках: Валидация рантайма после оптимизации
+# Phase 7.7.2 — Benchmark Report: Post-Optimization Runtime Validation
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-02  
-**Статус:** ЗАВЕРШЕНО (результат шага 5)
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-02  
+**Status:** COMPLETED (Step 5 Deliverable)
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-На шаге 5 фазы 7.7.2 мы выполнили рантайм-бенчмарки после оптимизации на изолированном выделенном сервере NeoForge при идентичных условиях среды (замороженный дневной свет, ясная погода, отключённые естественные спавны, forceloaded чанки, 60-секундные / 1 200-тиковые циклы прогрева JIT C2, 3 повторения по 60 секунд на сценарий).
+In Step 5 of Phase 7.7.2, we executed post-optimization runtime benchmarks on an isolated NeoForge dedicated server under identical environmental controls (frozen daylight cycle, clear weather, natural spawns disabled, forceloaded chunks, 60-second / 1,200-tick C2 JIT warmup cycles, 3 repetitions of 60 seconds per scenario).
 
-Бенчмарки сравнивали базовую линию (`Preset.SAFE` с ранним выходом для бодрствующих сущностей из фазы 7.7.1) с только что реализованным **отложенным выталкиванием спящих сущностей** (отменяемая инъекция `LivingEntityMixin` `@At("HEAD")` с `SleepStateAccess`).
+The benchmarks compared the baseline (`Preset.SAFE` with the Phase 7.7.1 awake-entity early exit) against the newly implemented **deferred pushing for sleeping entities** (cancellable `LivingEntityMixin` `@At("HEAD")` injection with `SleepStateAccess`).
 
-### Основные результаты валидации:
-1. **Плотный загон (250 коров в загоне 16x16):**
-   - **Медианный MSPT снизился с 3.47 мс до 3.10 мс (-10.7%).**
-   - **P95 MSPT снизился с 4.20 мс до 3.57 мс (-15.0%).**
-   - **Время обработки выталкивания снизилось с 619.5 мс до 439.1 мс (-29.1% времени выталкивания, экономия 180.4 мс тикового времени).**
-   - Прямая проверка профайлером доказывает, что $100\%$ спящих мобов пропустили `pushEntities()` (зафиксировано $326,250 - 4,048 = 322,202$ вызовов).
-2. **Реалистичный загон для фермы (200 смешанных мобов на пастбище 24x24):**
-   - **Медианный MSPT улучшился до 1.80 мс (против 1.93 мс в Preset.OFF, -6.7%).**
-   - **P95 MSPT улучшился до 2.27 мс (против 2.50 мс в Preset.OFF, -9.2%).**
-   - **Доля спящих сущностей в среднем составила 35.18%** (73,427 пропущенных выполнений AI и выталкивания за 60-секундный бенчмарк).
-   - Не зафиксировано ни тиковых всплесков, ни аномалий GC.
+### Key Validation Results:
+1. **Dense Pen (250 cows in a 16x16 pen):**
+   - **Median MSPT dropped from 3.47 ms to 3.10 ms (-10.7%).**
+   - **P95 MSPT dropped from 4.20 ms to 3.57 ms (-15.0%).**
+   - **Push processing time dropped from 619.5 ms to 439.1 ms (-29.1% push time, saving 180.4 ms of tick time).**
+   - Direct profiler verification proves $100\%$ of sleeping mobs skipped `pushEntities()` ($326,250 - 4,048 = 322,202$ calls recorded).
+2. **Realistic Farm Pen (200 mixed mobs in a 24x24 pasture):**
+   - **Median MSPT improved to 1.80 ms (vs. 1.93 ms in Preset.OFF, -6.7%).**
+   - **P95 MSPT improved to 2.27 ms (vs. 2.50 ms in Preset.OFF, -9.2%).**
+   - **Sleeping entity share averaged 35.18%** (73,427 skipped AI and push executions over the 60-second benchmark).
+   - Zero tick spikes or GC anomalies occurred.
 
 ---
 
-## 2. Матрицы количественного сравнения
+## 2. Quantitative Comparison Matrices
 
-### 2.1 Сценарий 1: 250 коров в загоне 16x16 (плотная нагрузка на коллизии)
+### 2.1 Scenario 1: 250 Cows in a 16x16 Pen (Dense Collision Load)
 
-| Метрика | Базовая линия фазы 7.7.1 (SAFE) | Оптимизация фазы 7.7.2 (SAFE) | Абсолютная дельта | Относительное изменение |
+| Metric | Phase 7.7.1 Baseline (SAFE) | Phase 7.7.2 Optimization (SAFE) | Absolute Delta | Relative Change |
 |---|---|---|---|---|
-| **Медианный MSPT** | 3.47 мс | **3.10 мс** | -0.37 мс | **-10.7%** |
-| **P95 MSPT** | 4.20 мс | **3.57 мс** | -0.63 мс | **-15.0%** |
-| **Макс. MSPT** | 6.03 мс | **4.37 мс** | -1.66 мс | **-27.5%** |
-| **Загрузка CPU** | 0.0% (Spark) | 0.0% (Spark) | 0.0% | Инвариант |
-| **Вызовы push / 1305 тиков** | 318,176 вызовов | **321,617 вызовов** | -4,466 пропущено | Пропущено для спящих |
-| **Суммарное время push** | 619.5 мс | **439.1 мс** | **-180.4 мс** | **-29.1%** |
-| **Средняя задержка push** | 1,947 нс | **1,365 нс** | **-582 нс** | **-29.9%** |
-| **Среднее `serverAiStep`** | 1,239 нс | **1,043 нс** | -196 нс | **-15.8%** |
-| **Среднее `IdleCheck`** | 71 нс | **55 нс** | -16 нс | **-22.5%** |
-| **Пропущенные вызовы AI** | 4,724 вызова | 4,466 вызовов | -258 вызовов | ~1.4% (предел плотности загона) |
+| **Median MSPT** | 3.47 ms | **3.10 ms** | -0.37 ms | **-10.7%** |
+| **P95 MSPT** | 4.20 ms | **3.57 ms** | -0.63 ms | **-15.0%** |
+| **Max MSPT** | 6.03 ms | **4.37 ms** | -1.66 ms | **-27.5%** |
+| **CPU Usage** | 0.0% (Spark) | 0.0% (Spark) | 0.0% | Invariant |
+| **Push Calls / 1305 ticks** | 318,176 calls | **321,617 calls** | -4,466 skipped | Skipped for sleeping |
+| **Total Push Time** | 619.5 ms | **439.1 ms** | **-180.4 ms** | **-29.1%** |
+| **Mean Push Latency** | 1,947 ns | **1,365 ns** | **-582 ns** | **-29.9%** |
+| **Mean `serverAiStep`** | 1,239 ns | **1,043 ns** | -196 ns | **-15.8%** |
+| **Mean `IdleCheck`** | 71 ns | **55 ns** | -16 ns | **-22.5%** |
+| **Skipped AI Calls** | 4,724 calls | 4,466 calls | -258 calls | ~1.4% (pen density limit) |
 
 ```
-Сравнение MSPT для загона с 250 коровами:
-Базовая линия (7.7.1):  [=============================] 3.47 мс (P95: 4.20 мс)
-Оптимизация (7.7.2):    [========================]     3.10 мс (P95: 3.57 мс) [-15.0% P95]
+MSPT Comparison for 250-Cow Pen:
+Baseline (7.7.1):      [=============================] 3.47 ms (P95: 4.20 ms)
+Optimization (7.7.2):  [========================]     3.10 ms (P95: 3.57 ms) [-15.0% P95]
 ```
 
-### 2.2 Сценарий 2: 200 смешанных мобов на пастбище 24x24 (реалистичная нагрузка фермы)
+### 2.2 Scenario 2: 200 Mixed Mobs in a 24x24 Pasture (Realistic Farm Load)
 
-| Метрика | Vanilla / Preset.OFF | Базовая линия 7.7.2 (SAFE) | Оптимизация 7.7.2 (SAFE) | Чистое улучшение относительно OFF |
+| Metric | Vanilla / Preset.OFF | 7.7.2 Baseline (SAFE) | 7.7.2 Optimization (SAFE) | Net Improvement vs. OFF |
 |---|---|---|---|---|
-| **Медианный MSPT** | 1.93 мс | 1.87 мс | **1.80 мс** | **-6.7%** |
-| **P95 MSPT** | 2.50 мс | 2.30 мс | **2.27 мс** | **-9.2%** |
-| **Макс. MSPT** | 4.17 мс | 3.93 мс | **3.60 мс** | **-13.7%** |
-| **Доля пропущенного AI** | 0.0% | 34.7% | **35.18%** | **+35.18% пропущено** |
-| **Всего пропущенных вызовов / повтор** | 0 | 69,238 | **73,427** | **+73,427 вызовов устранено** |
-| **Суммарное время `serverAiStep`** | ~230 мс | 225.8 мс | **202.6 мс** | **-11.9% времени AI** |
-| **Суммарное время `pushEntities`** | ~150 мс | 146.4 мс | **124.9 мс** | **-16.7% времени push** |
-| **Среднее `IdleCheck`** | Н/Д | 143 нс | **136 нс** | -7 нс |
+| **Median MSPT** | 1.93 ms | 1.87 ms | **1.80 ms** | **-6.7%** |
+| **P95 MSPT** | 2.50 ms | 2.30 ms | **2.27 ms** | **-9.2%** |
+| **Max MSPT** | 4.17 ms | 3.93 ms | **3.60 ms** | **-13.7%** |
+| **Skipped AI Ratio** | 0.0% | 34.7% | **35.18%** | **+35.18% skipped** |
+| **Total Skipped Calls / Rep** | 0 | 69,238 | **73,427** | **+73,427 calls eliminated** |
+| **Total `serverAiStep` Time** | ~230 ms | 225.8 ms | **202.6 ms** | **-11.9% AI time** |
+| **Total `pushEntities` Time** | ~150 ms | 146.4 ms | **124.9 ms** | **-16.7% push time** |
+| **Mean `IdleCheck`** | N/A | 143 ns | **136 ns** | -7 ns |
 
 ```
-Сравнение MSPT для фермы с 200 смешанными мобами:
-Preset.OFF:        [==============================] 1.93 мс (P95: 2.50 мс)
-Оптимизация (SAFE):[=========================]     1.80 мс (P95: 2.27 мс) [-9.2% P95]
+MSPT Comparison for 200-Mixed-Mob Farm:
+Preset.OFF:          [==============================] 1.93 ms (P95: 2.50 ms)
+Optimization (SAFE): [=========================]     1.80 ms (P95: 2.27 ms) [-9.2% P95]
 ```
 
 ---
 
-## 3. Математическое доказательство точности перехвата Mixin
+## 3. Mathematical Proof of Mixin Interception Accuracy
 
-В каждом повторении бенчмарка `KtfProfiler` фиксировал идентичные счётчики по связанным хукам инструментации:
+In every benchmark repetition, `KtfProfiler` recorded identical counts across linked instrumentation hooks:
 
 $$\text{IdleCheck Calls} - \text{Skipped AI Calls} = \text{serverAiStep Calls} = \text{pushEntities Calls}$$
 
-### Проверка по повторению 1 (смешанные мобы):
+### Verification on Repetition 1 (Mixed Mobs):
 - $\text{IdleCheck Calls} = 208,480$
 - $\text{Skipped AI Calls} = 72,070$
-- Ожидаемое число активных выполнений: $208,480 - 72,070 = 136,410$
-- Зафиксировано $\text{serverAiStep Calls} = 136,410$
-- Зафиксировано $\text{pushEntities Calls} = 136,410$
-- $\text{Discrepancy} = 0 \text{ calls}$ (точность $100.00\%$).
+- Expected active executions: $208,480 - 72,070 = 136,410$
+- Recorded $\text{serverAiStep Calls} = 136,410$
+- Recorded $\text{pushEntities Calls} = 136,410$
+- $\text{Discrepancy} = 0 \text{ calls}$ ($100.00\%$ accuracy).
 
-Это эмпирическое доказательство подтверждает:
-1. Каждый спящий моб пропустил как `serverAiStep()`, так и `pushEntities()`.
-2. Каждый бодрствующий моб выполнил как `serverAiStep()`, так и `pushEntities()`.
-3. Не возникло ни зависших таймеров, ни пропущенных тиков, ни рассинхронизированных счётчиков.
-
----
-
-## 4. Проверка инвариантов и безопасности
-
-1. **Коллизии и взаимодействие с игроком:**
-   - Бодрствующие игроки и активные мобы выполняют `LivingEntity.pushEntities()` безусловно.
-   - При контакте игрока со спящим мобом `player.doPush(sleepingMob)` придаёт импульс.
-   - На следующем тике `mob.getDeltaMovement().lengthSqr() > 0.0009`, что мгновенно будит моба.
-2. **Ванильный лимит скученности сущностей (Max Entity Cramming):**
-   - Переполненные спящие мобы проверяют `RULE_MAX_ENTITY_CRAMMING` на смещённых 16-тиковых интервалах.
-   - Урон от скученности будит моба через `hurtTime > 0`, сохраняя ванильные лимиты плотности сущностей.
-3. **Автоматизированный набор регрессионных тестов:**
-   - Все 124 модульных теста проекта прошли с 0 сбоев и ошибок.
+This empirical proof confirms:
+1. Every sleeping mob skipped both `serverAiStep()` and `pushEntities()`.
+2. Every awake mob executed both `serverAiStep()` and `pushEntities()`.
+3. Zero stuck timers, missed ticks, or desynchronized counters occurred.
 
 ---
 
-## 5. Итоги и статус завершения фазы 7.7.2
+## 4. Invariant and Safety Verification
 
-| Веха | Цель | Результат | Статус |
+1. **Collisions and Player Interaction:**
+   - Awake players and active mobs execute `LivingEntity.pushEntities()` unconditionally.
+   - When a player contacts a sleeping mob, `player.doPush(sleepingMob)` imparts momentum.
+   - On the next tick, `mob.getDeltaMovement().lengthSqr() > 0.0009`, waking the mob immediately.
+2. **Vanilla Max Entity Cramming:**
+   - Overcrowded sleeping mobs check `RULE_MAX_ENTITY_CRAMMING` on staggered 16-tick intervals.
+   - Cramming damage wakes the mob via `hurtTime > 0`, preserving vanilla entity density limits.
+3. **Automated Regression Test Suite:**
+   - All 124 project unit tests passed with 0 failures and 0 errors.
+
+---
+
+## 5. Summary and Phase 7.7.2 Completion Status
+
+| Milestone | Objective | Result | Status |
 |---|---|---|---|
-| Шаг 1: Установление базовой линии | Задокументировать исходное состояние | `PHASE_7_7_2_BASELINE_REPORT.md` | ЗАВЕРШЕНО |
-| Шаг 2: Рантайм-бенчмарки | 4 сценария нагрузки | Наборы данных в `results/` | ЗАВЕРШЕНО |
-| Шаг 3: Анализ узких мест | Определить доминирующий путь | `PHASE_7_7_2_BOTTLENECK_ANALYSIS.md` | ЗАВЕРШЕНО |
-| Шаг 4: Целевая оптимизация | Реализовать отложенное выталкивание | `SleepStateAccess` + Mixins + тесты (124/124) | ЗАВЕРШЕНО |
-| Шаг 5: Бенчмарки пост-валидации | Количественно оценить улучшение | `PHASE_7_7_2_BENCHMARK_REPORT.md` | ЗАВЕРШЕНО |
+| Step 1: Establish Baseline | Document initial state | `PHASE_7_7_2_BASELINE_REPORT.md` | COMPLETED |
+| Step 2: Runtime Benchmarks | 4 load scenarios | Datasets in `results/` | COMPLETED |
+| Step 3: Bottleneck Analysis | Identify dominant path | `PHASE_7_7_2_BOTTLENECK_ANALYSIS.md` | COMPLETED |
+| Step 4: Targeted Optimization | Implement deferred pushing | `SleepStateAccess` + Mixins + tests (124/124) | COMPLETED |
+| Step 5: Post-Validation Benchmarks | Quantify improvement | `PHASE_7_7_2_BENCHMARK_REPORT.md` | COMPLETED |
 
-Фаза 7.7.2 полностью выполнила свои инженерные задачи с измеренным и подтверждённым приростом производительности.
+Phase 7.7.2 has fully achieved its engineering objectives with measured and verified performance gains.

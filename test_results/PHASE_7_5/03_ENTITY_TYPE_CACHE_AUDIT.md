@@ -1,14 +1,14 @@
-# Аудит 3: Кэш EntityType и аллокация строк в горячем пути
+# Audit 3: EntityType Cache and String Allocation in the Hot Path
 
-**Модуль:** `io.github.gdacoff.killthefrizz.sleeping.IdleChecker`  
-**Строки кода:** [`IdleChecker.java:122-138`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L122-L138)  
-**Режим аудита:** READ-ONLY.  
+**Module:** `io.github.gdacoff.killthefrizz.sleeping.IdleChecker`  
+**Code Lines:** [`IdleChecker.java:122-138`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L122-L138)  
+**Audit Mode:** READ-ONLY.  
 
 ---
 
-## 1. Анализ текущего кода проверки списков сущностей
+## 1. Analysis of Current Entity List Check Code
 
-В Phase 7.1 проверка допустимости типа сущности реализована следующим образом:
+In Phase 7.1, entity type eligibility checking is implemented as follows:
 
 ```java
 ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
@@ -32,54 +32,54 @@ if (serverCfg.entityWhitelistMode()) {
 
 ---
 
-## 2. Проверка гипотезы о создании строк в горячем пути
+## 2. Verifying the Hot-Path String Creation Hypothesis
 
-### Фактическое поведение:
-1. Вызов `BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType())`:
-   - Внутри `MappedRegistry` выполняется поиск по внутреннему массиву/карте ссылок на `Holder.Reference`. Возвращается объект `ResourceLocation` (например, `minecraft:cow`).
-2. Вызов `id.toString()`:
-   - В коде Minecraft `ResourceLocation.toString()` реализован как:
+### Actual Behavior:
+1. Call `BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType())`:
+   - Inside `MappedRegistry`, a lookup is performed against an internal array/map of `Holder.Reference` entries. A `ResourceLocation` object (e.g., `minecraft:cow`) is returned.
+2. Call `id.toString()`:
+   - In Minecraft's code, `ResourceLocation.toString()` is implemented as:
      ```java
      return this.namespace + ":" + this.path;
      ```
-   - Метод **не кэширует** сгенерированную строку. Каждый вызов `toString()` конструирует **новый объект `String`** через `StringBuilder` / `StringConcatFactory` и аллоцирует новый массив символов `byte[]` в Java Heap!
-3. Вызов `contains(idStr)`:
-   - В `HashSet<String>` строка хэшируется (вызов `hashCode()` и сравнение символов через `equals`).
+   - The method **does not cache** the generated string. Every call to `toString()` constructs a **new `String` object** via `StringBuilder` / `StringConcatFactory` and allocates a new `byte[]` character array on the Java Heap!
+3. Call `contains(idStr)`:
+   - In `HashSet<String>`, the string is hashed (`hashCode()` call and character comparison via `equals`).
 
-### Частота аллокаций:
-- Для **спящего моба** этот блок вызывается 1 раз в 20 тиков (на `isEvalTick`).
-- Но для **бодрствующего моба** (как доказано в Аудите №1) из-за условия `wasSleeping && !isEvalTick` этот блок вызывается **КАЖДЫЙ ТИК**!
-- На сервере с 250 бодрствующими коровами в загоне:
-  $$250 \text{ мобов} \times 20 \text{ тиков} = \mathbf{5,000 \text{ аллокаций строк в секунду!}}$$
-  За 1 минуту работы генерируется **300,000 мусорных объектов `String`**, увеличивающих давление на JVM Garbage Collector (Young Generation Eden churn) и провоцирующих частые фазы очистки мусора.
+### Allocation Frequency:
+- For a **sleeping mob**, this block is called once every 20 ticks (on `isEvalTick`).
+- However, for an **awake mob** (as proven in Audit #1), due to the `wasSleeping && !isEvalTick` condition, this block is called **EVERY TICK**!
+- On a server with 250 awake cows in a pen:
+  $$250 \text{ mobs} \times 20 \text{ ticks} = \mathbf{5,000 \text{ string allocations per second!}}$$
+  In 1 minute of operation, **300,000 garbage `String` objects** are generated, increasing pressure on the JVM Garbage Collector (Young Generation Eden churn) and triggering frequent GC cycles.
 
 ---
 
-## 3. Исследование вариантов кэширования по `EntityType<?>`
+## 3. Study of Caching Options by `EntityType<?>`
 
-Экземпляры `EntityType<?>` в Minecraft являются **строгими синглтонами** (статические константы `EntityType.COW`, `EntityType.ZOMBIE` и т.д.). Даже в модпаках с десятками модов на мобов все типы сущностей регистрируются один раз при запуске через `DeferredRegister` и никогда не пересоздаются заново.
+`EntityType<?>` instances in Minecraft are **strict singletons** (static constants `EntityType.COW`, `EntityType.ZOMBIE`, etc.). Even in modpacks with dozens of mob mods, all entity types are registered once at startup via `DeferredRegister` and are never recreated.
 
-### Сравнение структур данных для кэша:
+### Comparison of Data Structures for the Cache:
 
-| Структура | Принцип работы | Скорость доступа | Потокобезопасность | Применимость |
+| Structure | Mechanism | Access Speed | Thread Safety | Applicability |
 |---|---|---|---|---|
-| **`IdentityHashMap<EntityType<?>, Boolean>`** | Сравнение по ссылке (`==`) через `System.identityHashCode()`. | **Очень высокая (~2–4 ns)** | Требует защиты при записи или volatile-свопа. | **Идеально**. Мгновенный ответ без строковых сравнений. |
-| **Обычный `HashMap<EntityType<?>, Boolean>`** | Сравнение по `equals()` и `hashCode()`. | Высокая (~5–8 ns) | Требует ConcurrentHashMap или копирования. | Избыточно, так как `EntityType` синглтон. |
-| **Массив `boolean[]` по числовому ID** | Прямой индекс `BuiltInRegistries.ENTITY_TYPE.getId(type)`. | **Экстремальная (~1 ns)** (L1 кэш) | 100% безопасен при чтении неизменяемого массива. | Требует пересоздания массива при изменении реестра. |
+| **`IdentityHashMap<EntityType<?>, Boolean>`** | Reference comparison (`==`) via `System.identityHashCode()`. | **Very high (~2–4 ns)** | Requires write protection or volatile swap. | **Ideal**. Instant answer with no string comparisons. |
+| **Regular `HashMap<EntityType<?>, Boolean>`** | Comparison via `equals()` and `hashCode()`. | High (~5–8 ns) | Requires ConcurrentHashMap or copying. | Redundant since `EntityType` is a singleton. |
+| **Numeric-ID `boolean[]` array** | Direct index `BuiltInRegistries.ENTITY_TYPE.getId(type)`. | **Extreme (~1 ns)** (L1 cache) | 100% safe when reading an immutable array. | Requires recreating the array if the registry changes. |
 
 ---
 
-## 4. Динамические EntityType из сторонних модов и жизненный цикл кэша
+## 4. Dynamic EntityTypes from Third-Party Mods and Cache Lifecycle
 
-### Проблема динамической регистрации:
-Сторонние моды могут регистрировать сущности на ранних этапах загрузки игры. Конфигурация `killthefrizz-server.toml` может быть перезагружена администратором в реальном времени через `/killthefrizz config reload`.
+### Dynamic Registration Problem:
+Third-party mods may register entities during early game loading stages. The `killthefrizz-server.toml` configuration can be reloaded by an administrator at runtime via `/killthefrizz config reload`.
 
-### Архитектурное решение: Immutable Snapshot Cache
-Вместо динамического заполнения во время горячего тика, кэш предвычисляется единовременно при старте сервера и при вызове `recomputeEffective()`:
+### Architectural Solution: Immutable Snapshot Cache
+Instead of lazy population during a hot tick, the cache is precomputed once at server startup and on `recomputeEffective()`:
 
 ```java
 public final class EntityTypeSleepFilter {
-    // Неизменяемая ссылка на предвычисленную карту (zero synchronization on read)
+    // Immutable reference to precomputed map (zero synchronization on read)
     private static volatile IdentityHashMap<EntityType<?>, Boolean> CAN_SLEEP_CACHE = new IdentityHashMap<>();
 
     public static boolean isEligible(EntityType<?> type) {
@@ -87,7 +87,7 @@ public final class EntityTypeSleepFilter {
         if (allowed != null) {
             return allowed;
         }
-        // Fallback для сущностей, появившихся после перезагрузки
+        // Fallback for entities appearing after reload
         return evaluateAndCache(type);
     }
 
@@ -108,12 +108,12 @@ public final class EntityTypeSleepFilter {
             }
             newCache.put(type, allowed);
         }
-        CAN_SLEEP_CACHE = newCache; // Атомарная замена ссылки
+        CAN_SLEEP_CACHE = newCache; // Atomic reference swap
     }
 }
 ```
 
-### Преимущества подхода:
-1. **0 аллокаций строк в горячем пути:** Метод `id.toString()` вызывается ровно один раз на каждый тип моба **при старте сервера**, а не 5000 раз в секунду во время игры.
-2. **Скорость проверки O(1):** `CAN_SLEEP_CACHE.get(type)` работает через сравнение ссылок `type == otherType`.
-3. **Потокобезопасность:** Чтение из `volatile` ссылки на неизменяемый `IdentityHashMap` абсолютно безопасно для параллельных потоков и не требует никаких блокировок `synchronized` или `ConcurrentHashMap`.
+### Advantages of This Approach:
+1. **0 string allocations in the hot path:** `id.toString()` is called exactly once per mob type **at server startup**, rather than 5,000 times per second during gameplay.
+2. **O(1) lookup speed:** `CAN_SLEEP_CACHE.get(type)` operates via reference comparison `type == otherType`.
+3. **Thread safety:** Reading from a `volatile` reference to an immutable `IdentityHashMap` is completely safe across concurrent threads and requires no `synchronized` locks or `ConcurrentHashMap`.

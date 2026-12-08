@@ -1,72 +1,72 @@
-# Фаза 7.7.2 — Анализ узких мест и стратегия оптимизации
+# Phase 7.7.2 — Bottleneck Analysis and Optimization Strategy
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-02  
-**Статус:** ЗАВЕРШЕНО (результат шага 3)
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-02  
+**Status:** COMPLETED (Step 3 Deliverable)
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-На шаге 2 фазы 7.7.2 мы выполнили 12 изолированных итераций рантайм-бенчмарка на 4 различных нагрузках по сущностям (250 коров в загоне, 100 разбросанных коров, 100 жителей и 200 смешанных мобов на пастбище 24x24), сравнивая `Preset.OFF` с `Preset.SAFE` с использованием наносекундных метрик `KtfProfiler` высокого разрешения и телеметрии профилировщика Spark.
+In Step 2 of Phase 7.7.2, we ran 12 isolated runtime benchmark iterations across 4 distinct entity workloads (250 cows in a pen, 100 scattered cows, 100 villagers, and 200 mixed mobs in a 24x24 pasture), comparing `Preset.OFF` against `Preset.SAFE` using high-resolution nanosecond `KtfProfiler` metrics and Spark profiler telemetry.
 
-### Ключевые измеренные выводы:
-1. **Реалистичная фермерская нагрузка (200 смешанных мобов) подтверждает эффективность SleepingEntities:**
-   - Доля спящих достигла **34.7%** (69,291 пропущенный вызов за 1,305 тиков).
-   - Медианный MSPT улучшился с **1.93 мс (OFF) до 1.87 мс (SAFE)**, при этом P95 улучшился с **2.50 мс до 2.30 мс** (снижение P95 MSPT на 8.0%).
-2. **Плотный загон (250 коров в 16x16) выявляет каскад коллизионных толчков:**
-   - Доля спящих осталась на уровне **1.49%** (4,724 пропущенных вызова).
-   - На `pushEntities()` пришлось **61.1% времени обработки сущностей** (1,947 нс/моб против 1,239 нс/моб для `serverAiStep()`).
-   - Взаимные физические толчки сообщают импульс $0.05 \text{ blocks/tick}$, который превышает `maxIdleVelocity` ($0.03$), вызывая непрерывные взаимные пробуждения между соприкасающимися мобами.
-3. **ИИ жителей по-прежнему определяется вычислениями Brain/Schedule:**
-   - На `serverAiStep()` приходится **98.7% времени тика** (29,119 нс/моб против 325 нс для `pushEntities()`).
-   - Жители безопасно занесены в чёрный список в `Preset.SAFE` во избежание регрессий расписания POI.
+### Key Measured Findings:
+1. **Realistic Farm Workload (200 mixed mobs) confirms SleepingEntities effectiveness:**
+   - Sleeping share reached **34.7%** (69,291 skipped calls over 1,305 ticks).
+   - Median MSPT improved from **1.93 ms (OFF) to 1.87 ms (SAFE)**, while P95 improved from **2.50 ms to 2.30 ms** (an 8.0% reduction in P95 MSPT).
+2. **Dense Pen (250 cows in 16x16) reveals a collision-push cascade:**
+   - Sleeping share remained at **1.49%** (4,724 skipped calls).
+   - `pushEntities()` accounted for **61.1% of entity processing time** (1,947 ns/mob vs. 1,239 ns/mob for `serverAiStep()`).
+   - Mutual physical pushes impart a $0.05 \text{ blocks/tick}$ impulse that exceeds `maxIdleVelocity` ($0.03$), causing continuous mutual wakeups between touching mobs.
+3. **Villager AI remains dominated by Brain/Schedule computation:**
+   - `serverAiStep()` accounts for **98.7% of tick time** (29,119 ns/mob vs. 325 ns for `pushEntities()`).
+   - Villagers are safely blacklisted in `Preset.SAFE` to avoid POI schedule regressions.
 
 ---
 
-## 2. Матрица количественного профилирования нагрузок
+## 2. Quantitative Workload Profiling Matrix
 
-Таблица ниже сводит измерения, непосредственно полученные из `results/phase_7_7_1_benchmark_results.json` и `results/phase_7_7_2_runtime_results.json`:
+The table below summarizes measurements directly obtained from `results/phase_7_7_1_benchmark_results.json` and `results/phase_7_7_2_runtime_results.json`:
 
-| Метрика / Этап | 250 коров в загоне (SAFE) | 200 смешанных мобов (SAFE) | 200 смешанных мобов (OFF) | 100 разбросанных (OFF) | 100 жителей (OFF) |
+| Metric / Stage | 250 Cows in Pen (SAFE) | 200 Mixed Mobs (SAFE) | 200 Mixed Mobs (OFF) | 100 Scattered (OFF) | 100 Villagers (OFF) |
 |---|---|---|---|---|---|
-| **Медианный MSPT** | **3.47 мс** | **1.87 мс** | **1.93 мс** | **0.80 мс** | **3.33 мс** |
-| **P95 MSPT** | **4.20 мс** | **2.30 мс** | **2.50 мс** | **1.03 мс** | **4.37 мс** |
-| **Макс. MSPT** | 6.03 мс | 3.93 мс | 4.17 мс | 1.77 мс | 6.60 мс |
-| **Доля пропущенного ИИ** | **1.49%** | **34.7%** | 0.0% (отключено) | 0.0% (отключено) | 0.0% (чёрный список) |
-| **`serverAiStep` в среднем** | 1,239 нс | 1,731 нс | ~1,750 нс | ~1,070 нс | 29,119 нс |
-| **`pushEntities` в среднем** | **1,947 нс** | **732 нс** | ~740 нс | 219 нс | 325 нс |
-| **`IdleCheck` в среднем** | 71 нс | 143 нс | Н/Д | Н/Д | 67 нс |
-| **Отношение `push` / `ai`**| **157.1%** | **42.3%** | 42.3% | 20.5% | 1.1% |
+| **Median MSPT** | **3.47 ms** | **1.87 ms** | **1.93 ms** | **0.80 ms** | **3.33 ms** |
+| **P95 MSPT** | **4.20 ms** | **2.30 ms** | **2.50 ms** | **1.03 ms** | **4.37 ms** |
+| **Max MSPT** | 6.03 ms | 3.93 ms | 4.17 ms | 1.77 ms | 6.60 ms |
+| **Skipped AI Ratio** | **1.49%** | **34.7%** | 0.0% (disabled) | 0.0% (disabled) | 0.0% (blacklisted) |
+| **Mean `serverAiStep`** | 1,239 ns | 1,731 ns | ~1,750 ns | ~1,070 ns | 29,119 ns |
+| **Mean `pushEntities`** | **1,947 ns** | **732 ns** | ~740 ns | 219 ns | 325 ns |
+| **Mean `IdleCheck`** | 71 ns | 143 ns | N/A | N/A | 67 ns |
+| **`push` / `ai` Ratio**| **157.1%** | **42.3%** | 42.3% | 20.5% | 1.1% |
 
-### Разбивка задержек компонентов по нагрузкам
+### Component Latency Breakdown by Workload
 
 ```
-Нагрузка 1: 250 коров в загоне 16x16 (плотное состояние коллизий)
-├── pushEntities(): 1,947 нс/моб  [61.1%]  <=== ДОМИНИРУЮЩЕЕ УЗКОЕ МЕСТО
-├── serverAiStep(): 1,239 нс/моб  [38.6%]
-└── IdleCheck():       71 нс/моб  [ 0.3%]
+Workload 1: 250 cows in 16x16 pen (dense collision state)
+├── pushEntities(): 1,947 ns/mob  [61.1%]  <=== DOMINANT BOTTLENECK
+├── serverAiStep(): 1,239 ns/mob  [38.6%]
+└── IdleCheck():       71 ns/mob  [ 0.3%]
 
-Нагрузка 2: 200 смешанных мобов на пастбище 24x24 (умеренная плотность фермы)
-├── serverAiStep(): 1,731 нс/моб  [56.3%]
-├── pushEntities():   732 нс/моб  [36.0%]  <=== ЗНАЧИМЫЙ ГОРЯЧИЙ ПУТЬ
-└── IdleCheck():      143 нс/моб  [ 7.7%]
+Workload 2: 200 mixed mobs in 24x24 pasture (moderate farm density)
+├── serverAiStep(): 1,731 ns/mob  [56.3%]
+├── pushEntities():   732 ns/mob  [36.0%]  <=== SIGNIFICANT HOT PATH
+└── IdleCheck():      143 ns/mob  [ 7.7%]
 
-Нагрузка 3: 100 жителей (активны ванильные Brain и Schedule)
-├── serverAiStep(): 29,119 нс/моб [98.7%]
-├── pushEntities():    325 нс/моб [ 1.1%]
-└── IdleCheck():        67 нс/моб [ 0.2%]
+Workload 3: 100 villagers (vanilla Brain and Schedule active)
+├── serverAiStep(): 29,119 ns/mob [98.7%]
+├── pushEntities():    325 ns/mob [ 1.1%]
+└── IdleCheck():        67 ns/mob [ 0.2%]
 ```
 
 ---
 
-## 3. Исследование первопричины: каскад коллизий в загоне
+## 3. Root-Cause Investigation: Collision Cascade in Pens
 
-### 3.1 Механика `LivingEntity.pushEntities()`
+### 3.1 Mechanics of `LivingEntity.pushEntities()`
 
-В ванильном Minecraft 1.21.1 `LivingEntity.aiStep()` вызывает `this.pushEntities()` на каждом тике каждой сущности:
+In vanilla Minecraft 1.21.1, `LivingEntity.aiStep()` calls `this.pushEntities()` on every tick of every entity:
 
 ```java
 // net.minecraft.world.entity.LivingEntity
@@ -92,7 +92,7 @@ protected void pushEntities() {
 }
 ```
 
-Когда сущность $A$ сталкивается с сущностью $B$, `doPush` вычисляет:
+When entity $A$ collides with entity $B$, `doPush` computes:
 
 ```java
 // net.minecraft.world.entity.Entity
@@ -116,61 +116,61 @@ protected void doPush(Entity other) {
 }
 ```
 
-### 3.2 Математический конфликт с `IdleChecker`
-- Импульс скорости, прикладываемый `doPush`: $\Delta v \approx 0.05 \text{ blocks/tick}$.
+### 3.2 Mathematical Conflict with `IdleChecker`
+- Velocity impulse applied by `doPush`: $\Delta v \approx 0.05 \text{ blocks/tick}$.
 - `IdleChecker.maxIdleVelocity`: $0.03 \text{ blocks/tick}$ ($\text{maxIdleVelocitySqr} = 0.0009$).
-- Поскольку $0.05 > 0.03$:
-  1. На тике $N$ мобы $A$ и $B$ находятся в физическом контакте.
-  2. Моб $A$ выполняет `pushEntities()`, вызывая `doPush(Mob B)`. Моб $B$ получает скорость $+0.05$.
-  3. Моб $B$ выполняет `pushEntities()`, вызывая `doPush(Mob A)`. Моб $A$ получает скорость $+0.05$.
-  4. На тике $N+1$ `MobMixin` вызывает `IdleChecker.shouldSleep()`.
-  5. Стадия 2 вычисляет `mob.getDeltaMovement().lengthSqr()`. Величина составляет $\approx (0.05)^2 = 0.0025 > 0.0009$.
-  6. Стадия 2 не проходит: `shouldSleep()` возвращает `false`. Оба моба остаются бодрствующими.
-  7. Оба моба выполняют полный ИИ, снова вызывают `pushEntities()` и бесконечно поддерживают цикл.
+- Because $0.05 > 0.03$:
+  1. On tick $N$, mobs $A$ and $B$ are in physical contact.
+  2. Mob $A$ runs `pushEntities()`, calling `doPush(Mob B)`. Mob $B$ receives velocity $+0.05$.
+  3. Mob $B$ runs `pushEntities()`, calling `doPush(Mob A)`. Mob $A$ receives velocity $+0.05$.
+  4. On tick $N+1$, `MobMixin` calls `IdleChecker.shouldSleep()`.
+  5. Stage 2 computes `mob.getDeltaMovement().lengthSqr()`. The magnitude is $\approx (0.05)^2 = 0.0025 > 0.0009$.
+  6. Stage 2 fails: `shouldSleep()` returns `false`. Both mobs remain awake.
+  7. Both mobs execute full AI, call `pushEntities()` again, and sustain the loop indefinitely.
 
-Это объясняет, почему в загоне 16x16 (высокая плотность) сон был искусственно ограничен до **1.49%**, тогда как в загоне 24x24 (более низкая плотность) доля сна сразу подскочила до **34.7%**.
+This explains why in the 16x16 pen (high density), sleep was artificially capped at **1.49%**, whereas in the 24x24 pen (lower density), sleep share immediately jumped to **34.7%**.
 
 ---
 
-## 4. Оценка потенциальных целей оптимизации
+## 4. Evaluation of Potential Optimization Targets
 
-| Кандидат оптимизации | Целевой метод | Ожидаемое влияние | Сложность реализации | Ванильная точность / риск | Рекомендация |
+| Optimization Candidate | Target Method | Expected Impact | Implementation Complexity | Vanilla Fidelity / Risk | Recommendation |
 |---|---|---|---|---|---|
-| **A. Пропуск толчков для спящих сущностей** | `LivingEntity.pushEntities()` | **Огромное:** сокращает 36–61% CPU в загонах; разрывает цикл взаимных толчков, повышая долю сна с 1.5% до 40%+ | **Низкая:** единственная инъекция в `LivingEntityMixin` с проверкой `ktf$wasSleeping` | **Высокая точность:** бодрствующие мобы/игроки по-прежнему толкают спящих мобов; крамминг сохраняется через периодическую проверку | **ВЫБРАНО (шаг 4)** |
-| **B. Ослабление порога скорости** | `IdleChecker.maxIdleVelocity` | **Умеренное:** повышение порога с 0.03 до 0.06 позволило бы толкаемым мобам засыпать | **Тривиальная:** изменение константы в конфиге | **Средний риск:** может привести к тому, что визуально движущиеся/скользящие мобы будут считаться «спящими», замораживая анимацию | Отклонено |
-| **C. Троттлинг расписания жителей** | `Villager.customServerAiStep()` | **Высокое для деревень:** 29 мкс -> 5 мкс для жителей | **Очень высокая:** активности Brain, сенсорные сети POI, конечный автомат расписания | **Серьёзный риск:** ломает торговлю, сплетни, спавн големов, обнаружение рейдов | Отложено до отдельной фазы жителей |
-| **D. BitSet-кэш EntityType** | `IdleChecker.isBlacklisted()` | **Пренебрежимое:** `IdleCheck` стоит всего 71–143 нс (0.3–7% тика) | **Низкая:** заменить поиск в Set на плоский массив/BitSet | **Низкий риск:** не устраняет доминирующее узкое место CPU | Отложено (преждевременная микрооптимизация) |
+| **A. Skip Pushing for Sleeping Entities** | `LivingEntity.pushEntities()` | **Massive:** cuts 36–61% CPU in pens; breaks mutual push loop, raising sleep share from 1.5% to 40%+ | **Low:** single injection in `LivingEntityMixin` checking `ktf$wasSleeping` | **High fidelity:** awake mobs/players still push sleeping mobs; cramming preserved via periodic check | **SELECTED (Step 4)** |
+| **B. Relax Velocity Threshold** | `IdleChecker.maxIdleVelocity` | **Moderate:** raising threshold from 0.03 to 0.06 would let pushed mobs sleep | **Trivial:** config constant change | **Medium risk:** may cause visually moving/sliding mobs to be marked "sleeping", freezing animations | Rejected |
+| **C. Villager Schedule Throttling** | `Villager.customServerAiStep()` | **High for villages:** 29 µs -> 5 µs for villagers | **Very high:** Brain activities, POI sensor nets, schedule state machine | **Severe risk:** breaks trading, gossip, golem spawning, raid detection | Deferred to separate villager phase |
+| **D. BitSet EntityType Cache** | `IdleChecker.isBlacklisted()` | **Negligible:** `IdleCheck` costs only 71–143 ns (0.3–7% of tick) | **Low:** replace Set lookup with flat array/BitSet | **Low risk:** does not address dominant CPU bottleneck | Deferred (premature micro-optimization) |
 
 ---
-## 5. Архитектурная спецификация оптимизации шага 4
+## 5. Step 4 Optimization Architectural Specification
 
-### 5.1 Предлагаемый дизайн: отложенная обработка толкания для спящих мобов
-Когда моб спит (`ktf$wasSleeping == true`):
-1. **Импульсы толкания:** у спящего моба отсутствует намерение автономного перемещения. Он не должен рассылать импульсы толкания соседним неподвижным спящим мобам.
-2. **Взаимодействие с игроком / бодрствующим мобом:** если игрок или бодрствующий моб входит в спящего моба, `pushEntities()` бодрствующей сущности выполняется штатно, вызывая `doPush(sleepingMob)`. Это придаёт ускорение спящему мобу, из-за чего на следующем тике его `deltaMovement.lengthSqr() > 0.0009`, и он немедленно просыпается!
-3. **Ванильный max entity cramming:**
-   Если `maxEntityCramming > 0`, сущности по-прежнему должны получать урон от удушения, если более $K$ сущностей занимают один и тот же координатный бокс.
-   Чтобы предотвратить эксплуатацию cramming при нулевых накладных расходах на тик:
-   - Если `maxEntityCramming <= 0`, спящие мобы отменяют `pushEntities()` в 100% случаев.
-   - Если `maxEntityCramming > 0`, спящие мобы выполняют оценку cramming только на своём запланированном тике оценки (`((tickCount + id) & 15) == 0`) или каждые 20 тиков, пропуская `doPush()`.
+### 5.1 Proposed Design: Deferred Push Processing for Sleeping Mobs
+When a mob is sleeping (`ktf$wasSleeping == true`):
+1. **Push impulses:** a sleeping mob has no autonomous movement intent. It should not broadcast push impulses to neighboring stationary sleeping mobs.
+2. **Player / awake mob interaction:** if a player or awake mob walks into a sleeping mob, the awake entity's `pushEntities()` runs normally, calling `doPush(sleepingMob)`. This imparts acceleration to the sleeping mob, causing `deltaMovement.lengthSqr() > 0.0009` on the next tick and waking it immediately!
+3. **Vanilla max entity cramming:**
+   If `maxEntityCramming > 0`, entities must still take suffocation damage when more than $K$ entities occupy the same coordinate box.
+   To prevent cramming exploits with zero per-tick overhead:
+   - If `maxEntityCramming <= 0`, sleeping mobs cancel `pushEntities()` 100% of the time.
+   - If `maxEntityCramming > 0`, sleeping mobs evaluate cramming only on their scheduled evaluation tick (`((tickCount + id) & 15) == 0`) or every 20 ticks, skipping `doPush()`.
 
-### 5.2 План реализации
-1. Экспортировать состояние `isSleeping()` из `MobMixin` в `LivingEntity` через внутренний интерфейс (`SleepStateAccess`).
-2. В `LivingEntityMixin`:
-   - Внедрить `@At("HEAD")` в `pushEntities(CallbackInfo ci)` с `cancellable = true`.
-   - Если `(Object) this instanceof SleepStateAccess sleep && sleep.ktf$isSleeping()`:
-     - Проверить cramming, если `maxEntityCramming > 0`, на периодических тиках.
+### 5.2 Implementation Plan
+1. Expose `isSleeping()` state from `MobMixin` to `LivingEntity` via an internal interface (`SleepStateAccess`).
+2. In `LivingEntityMixin`:
+   - Inject `@At("HEAD")` into `pushEntities(CallbackInfo ci)` with `cancellable = true`.
+   - If `(Object) this instanceof SleepStateAccess sleep && sleep.ktf$isSleeping()`:
+     - Check cramming if `maxEntityCramming > 0` on periodic ticks.
      - `ci.cancel();`
-3. Проверить с помощью модульных тестов:
-   - Бодрствующий моб вызывает `pushEntities()`.
-   - Спящий моб отменяет `pushEntities()`.
-   - Внешний импульс будит спящего моба.
-4. Запустить набор бенчмарков для измерения прироста MSPT и изменения доли сна.
+3. Verify with unit tests:
+   - Awake mob executes `pushEntities()`.
+   - Sleeping mob cancels `pushEntities()`.
+   - External impulse wakes sleeping mob.
+4. Run benchmark suite to measure MSPT gains and sleep ratio changes.
 
 ---
 
-## 6. Заключение и переход к шагу 4
+## 6. Conclusion and Transition to Step 4
 
-Анализ шага 3 однозначно устанавливает, что `LivingEntity.pushEntities()` является первичным вычислительным и поведенческим узким местом, ограничивающим `SleepingEntities`.
+Step 3 analysis unambiguously establishes `LivingEntity.pushEntities()` as the primary computational and behavioral bottleneck limiting `SleepingEntities`.
 
-Переходим к **шагу 4: реализации отложенной обработки толкания для спящих сущностей** согласно протоколу правила 4.
+Proceeding to **Step 4: Implementing deferred push processing for sleeping entities** per Rule 4 protocol.

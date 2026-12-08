@@ -1,56 +1,56 @@
-# Фаза 7.10.1 — Новый базовый профиль производительности после 7.9
+# Phase 7.10.1 — Post-7.9 Performance Baseline Profile
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Базовое состояние:** `phase-7-core-sleepingentities` (eb2408b) + усиленный `VillagerBrainThrottler`  
-**Конфигурация:** Пресет SAFE (SleepingEntities активен, VillagerBrainThrottler активен, stall=4, bed=10)  
-**Окно профилирования:** 150 записанных игровых тиков на каждую нагрузку после 10.0 с прогрева JVM HotSpot C2  
+**Baseline State:** `phase-7-core-sleepingentities` (eb2408b) + hardened `VillagerBrainThrottler`  
+**Configuration:** SAFE preset (SleepingEntities active, VillagerBrainThrottler active, stall=4, bed=10)  
+**Profiling Window:** 150 recorded game ticks per workload after a 10.0 s JVM HotSpot C2 warmup  
 
 ---
 
-## 1. Резюме
+## 1. Executive Summary
 
-Фаза 7.10.1 зафиксировала новый комплексный базовый профиль производительности на 6 различных нагрузках симуляции сущностей для выявления оставшихся вычислительных узких мест после успешной стабилизации и усиления `VillagerBrainThrottler` в фазе 7.9.
+Phase 7.10.1 captured a comprehensive new baseline performance profile across 6 distinct entity simulation workloads to identify remaining computational bottlenecks following the stabilization and hardening of `VillagerBrainThrottler` in Phase 7.9.
 
-### Ключевые результаты базового профиля:
-1. **Троттлинг мозга жителей работает согласно проекту:** В торговых залах и структурированных деревнях неподвижные жители потребляют всего $\approx 187$ мс за 150 тиков (снижение с $>500$ мс без троттлинга), а затраты `pushEntities` минимальны ($2.1–4.7$ мс) благодаря пространственной изоляции в кабинках.
-2. **Узкое место плотных загонов: `pushEntities()` доминирует над AI:** В плотных загонах для скота (250 коров в загоне 5x5) `pushEntities()` потребляет **97.7 мс** за 150 тиков, тогда как `serverAiStep` потребляет всего **41.9 мс**. Broadphase коллизий и расталкивание потребляют **$2.33\times$ больше процессорного времени, чем вся навигация AI и цели вместе взятые**.
-3. **Нагрузка смешанной блуждающей деревни:** В смешанных блуждающих средах (Сценарий 2) выполнение Brain жителей (424.2 мс) и навигация пассивных животных (46.9 мс pushEntities + 36 мс AI) в совокупности поднимают MSPT до медианы 6.5 мс (9.7 мс P95).
+### Key Baseline Findings:
+1. **Villager Brain Throttling Performs as Designed:** In trading halls and structured villages, stationary villagers consume only $\approx 187\text{ ms}$ over 150 ticks (down from $>500\text{ ms}$ unthrottled), and `pushEntities` cost is minimal ($2.1–4.7\text{ ms}$) due to spatial isolation inside booths.
+2. **Dense Pen Bottleneck: `pushEntities()` Dominates AI:** In dense livestock pens (250 cows in a 5x5 pen), `pushEntities()` consumes **97.7 ms** over 150 ticks, whereas `serverAiStep` consumes only **41.9 ms**. Collision broadphase and pushing consume **$2.33\times$ more CPU time than all AI navigation and goals combined**.
+3. **Mixed Roaming Village Workload:** In mixed roaming environments (Workload 2), villager Brain execution (424.2 ms) and passive animal navigation (46.9 ms pushEntities + 36 ms AI) together raise MSPT to a median of 6.5 ms (9.7 ms P95).
 
 ---
 
-## 2. Сводная таблица базового профиля по нагрузкам
+## 2. Baseline Profile Summary Across Workloads
 
-| ID нагрузки | Описание и топология | Медиана MSPT | P95 MSPT | Макс. MSPT | serverAiStep всего | pushEntities всего | Brain.tick всего |
+| Workload ID | Description & Topology | Median MSPT | P95 MSPT | Max MSPT | serverAiStep Total | pushEntities Total | Brain.tick Total |
 |---|---|---|---|---|---|---|---|
-| **WL1_Dense_250_Cows** | 250 коров в загоне 5x5 | **3.10 мс** | 4.70 мс | 16.60 мс | 41.9 мс | **97.7 мс** | 0.0 мс |
-| **WL2_Mixed_200** | 40 жителей + 160 пассивных животных | **6.50 мс** | 9.70 мс | 13.60 мс | 460.1 мс | 46.9 мс | **424.2 мс** |
-| **WL3_Roaming_100_Cows** | 100 коров, распределённых по области 30x30 | **2.20 мс** | 2.90 мс | 16.70 мс | 16.8 мс | 17.8 мс | 0.0 мс |
-| **WL4_Trading_Hall_40** | 40 неподвижных жителей в кабинках | **2.70 мс** | 4.60 мс | 9.40 мс | 196.1 мс | 4.7 мс | **187.5 мс** |
-| **WL5_Village_Workload_40** | 40 жителей + кафедры | **2.90 мс** | 6.70 мс | 16.10 мс | 393.4 мс | 2.1 мс | **383.6 мс** |
-| **WL6_Collision_Heavy_100** | 100 овец в загоне 3x3 | **1.30 мс** | 1.60 мс | 7.90 мс | 17.4 мс | 17.3 мс | 0.0 мс |
+| **WL1_Dense_250_Cows** | 250 cows in a 5x5 pen | **3.10 ms** | 4.70 ms | 16.60 ms | 41.9 ms | **97.7 ms** | 0.0 ms |
+| **WL2_Mixed_200** | 40 villagers + 160 passive animals | **6.50 ms** | 9.70 ms | 13.60 ms | 460.1 ms | 46.9 ms | **424.2 ms** |
+| **WL3_Roaming_100_Cows** | 100 cows distributed over a 30x30 area | **2.20 ms** | 2.90 ms | 16.70 ms | 16.8 ms | 17.8 ms | 0.0 ms |
+| **WL4_Trading_Hall_40** | 40 stationary villagers in booths | **2.70 ms** | 4.60 ms | 9.40 ms | 196.1 ms | 4.7 ms | **187.5 ms** |
+| **WL5_Village_Workload_40** | 40 villagers + lecterns | **2.90 ms** | 6.70 ms | 16.10 ms | 393.4 ms | 2.1 ms | **383.6 ms** |
+| **WL6_Collision_Heavy_100** | 100 sheep in a 3x3 pen | **1.30 ms** | 1.60 ms | 7.90 ms | 17.4 ms | 17.3 ms | 0.0 ms |
 
 ---
 
-## 3. Детальная характеристика нагрузок
+## 3. Detailed Workload Characterization
 
-### Нагрузка 1: 250 коров в плотном загоне 5x5
-- **Всего сущностей:** 250 коров.
-- **Состав затрат на тик:**
-  - `pushEntities()`: **97.7 мс** (в среднем 2,623 нс на вызов по 37,241 вызовам).
-  - `serverAiStep()`: **41.9 мс** (в среднем 1,123 нс на вызов).
-  - Вычисления `IdleChecker`: **37,241 вызов**, всего 2.1 мс.
-- **Диагноз:** Каждый тик все 250 коров выполняют `Level.getEntities(this, this.getBoundingBox(), EntitySelector.pushableBy(this))`. Это порождает $250 \times 250 = 62,500$ вычислений сущностей-кандидатов за тик, создавая интенсивную нагрузку на выделение памяти (`new ArrayList`) и избыточные попарные пересчёты импульсов.
+### Workload 1: 250 Cows in a Dense 5x5 Pen
+- **Total Entities:** 250 cows.
+- **Per-Tick Cost Breakdown:**
+  - `pushEntities()`: **97.7 ms** (2,623 ns avg/call across 37,241 calls).
+  - `serverAiStep()`: **41.9 ms** (1,123 ns avg/call).
+  - `IdleChecker` evaluations: **37,241 calls**, 2.1 ms total.
+- **Diagnosis:** Every tick, all 250 cows execute `Level.getEntities(this, this.getBoundingBox(), EntitySelector.pushableBy(this))`. This generates $250 \times 250 = 62,500$ candidate entity evaluations per tick, creating heavy allocation churn (`new ArrayList`) and redundant pairwise impulse recalculations.
 
-### Нагрузка 2: Смешанная популяция (40 жителей + 160 животных)
-- **Всего сущностей:** 200 мобов.
-- **Состав затрат на тик:**
-  - `Brain.tick()` (жители): **424.2 мс** (1,704 вызова, в среднем 248,923 нс).
-  - `pushEntities()`: **46.9 мс** (27,752 вызова).
-  - `serverAiStep()`: **35.9 мс** (только животные).
-- **Диагноз:** Блуждающие жители выполняют активный поиск пути, проверки расписания и обновления сенсоров. Коллизии животных добавляют ещё 46.9 мс.
+### Workload 2: Mixed Population (40 Villagers + 160 Animals)
+- **Total Entities:** 200 mobs.
+- **Per-Tick Cost Breakdown:**
+  - `Brain.tick()` (villagers): **424.2 ms** (1,704 calls, 248,923 ns avg).
+  - `pushEntities()`: **46.9 ms** (27,752 calls).
+  - `serverAiStep()`: **35.9 ms** (animals only).
+- **Diagnosis:** Roaming villagers perform active pathfinding, schedule checks, and sensor updates. Animal collisions add another 46.9 ms.
 
-### Нагрузки 4 и 5: Торговый зал жителей и деревня
-- `pushEntities()` практически равен нулю ($2.1–4.7$ мс), поскольку жители неподвижны в индивидуальных перегородках.
-- Троттлинг мозга сокращает число вызовов с 5,960 до 1,490–1,515 (снижение на 75%).
-- Остаточное время Brain жителей составляет $\approx 187–383$ мс от общей нагрузки AI.
+### Workloads 4 & 5: Villager Trading Hall & Village
+- `pushEntities()` is near zero ($2.1–4.7\text{ ms}$) because villagers are stationary in individual stalls.
+- Brain throttling reduces call counts from 5,960 to 1,490–1,515 (a 75% reduction).
+- Residual villager Brain time accounts for $\approx 187–383\text{ ms}$ of total AI load.

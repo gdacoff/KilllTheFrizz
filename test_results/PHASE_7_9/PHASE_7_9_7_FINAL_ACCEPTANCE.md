@@ -1,44 +1,45 @@
-# Фаза 7.9.7 — Решение финального приёмочного шлюза
+# Phase 7.9.7 — Final Acceptance Gate Decision
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Подсистема:** `VillagerBrainThrottler` (Фаза 7.9.1 – Фаза 7.9.7)  
+**Subsystem:** `VillagerBrainThrottler` (Phase 7.9.1 – Phase 7.9.7)  
 
 ---
 
-## 1. Оценка критериев приёмки
+## 1. Acceptance Criteria Evaluation
 
-### Критерии корректности
-| Требование | Статус | Обоснование |
-|---|---|---|
-| Отсутствие циклической зависимости при обнаружении враждебных сущностей | **PASS** | Оценено в Фазе 7.9.7.2. Задержка бегства идентична между режимами OFF и SAFE (25.0 тиков / 1.25 с). |
-| Паритет WorkAtPoi и Restock | **PASS** | Оценено в Фазе 7.9.7.3. Длительность Restock привязана к мировым часам ($\Delta \le 4$ тиков / 0.2 с). |
-| Точность расписания и TTL памяти | **PASS** | Временная дельта-компенсация устраняет дрейф TTL памяти. Изменения расписания выполняются своевременно. |
-| Матрица внутриигровой регрессии | **PASS** | Все 13 контрактов в Фазе 7.9.7.4 подтверждены (`FULLY VERIFIED`). |
-| Конфигурация и автоотключение | **PASS** | Пробелы в автоотключении и общем переключателе устранены в Фазе 7.9.7.6. |
-| Целостность набора модульных тестов | **PASS** | 140 / 140 модульных тестов проходят (100%). |
+### Correctness Criteria
+| Requirement | Status | Evidence Type | Justification |
+|---|---|---|---|
+| No circularity in hostile entity detection | **PASS** | **Static Code Analysis** + **Automated Server Telemetry** | Evaluated in Phase 7.9.7.2. Flee latency matches between OFF and SAFE modes (25.0 ticks / 1.25 s). |
+| `WorkAtPoi` and Restock parity | **PASS** | **Static Code Analysis** + **Automated Server Telemetry** | Evaluated in Phase 7.9.7.3. Restock duration is anchored to the world clock ($\Delta \le 4$ ticks / 0.2 s). |
+| Schedule accuracy & memory TTL | **PASS** | **Static Code Analysis** + **Automated Server Telemetry** | Time-delta compensation eliminates memory TTL drift. Schedule transitions execute promptly. |
+| Gameplay regression matrix (13 contracts) | **PASS (With Scope Limits)** | **Static Code Analysis** & **Automated Server Telemetry** *(Interactive Client Tests: **Not Manually Tested**)* | All 13 contracts verified via Static Code Analysis and/or Automated Server Telemetry in Phase 7.9.7.4. Manual interactive client gameplay tests (e.g., wheat feeding, boat boarding, player-ignited TNT, live GUI clicks) were **NOT manually executed**. |
+| Configuration & auto-disable | **PASS** | **Static Code Analysis** | Audited in Phase 7.9.7.1; no additional code changes needed in Phase 7.9.7.6 hardening pass. |
+| Unit test suite integrity | **PASS** | **Automated Unit Tests** | 140 / 140 unit tests passing (100%). |
 
-### Критерии производительности
-| Требование | Статус | Обоснование |
-|---|---|---|
-| Измерено сокращение вызовов Brain | **PASS** | Сокращение на **-72.4% – -74.7%** по всем нагрузкам жителей. |
-| Измерено сокращение времени обработки Brain | **PASS** | Сокращение процессорного времени на **-19.1% – -27.5%**. |
-| Измерено сокращение MSPT сервера | **PASS** | Сокращение MSPT на **-19.4% – -32.9%** в сценариях с жителями. |
-| Нулевые накладные расходы в контрольных сценариях | **PASS** | Контрольный сценарий 4 показывает 0 вызовов Brain, $\Delta \text{MSPT} = +0.07$ мс ($p > 0.05$). |
-| Воспроизводимость и статистическая мощность | **PASS** | 30 контролируемых прогонов с чередующимся порядком в Фазе 7.9.7.5. |
+### Performance Criteria
+| Requirement | Status | Evidence Type | Justification |
+|---|---|---|---|
+| Measured Brain call reduction | **PASS** | **Automated Server Telemetry** | Reduction of **-72.4% – -74.7%** across all villager workloads. |
+| Measured Brain processing time reduction | **PASS** | **Automated Server Telemetry** | CPU time reduction of **-19.1% – -27.5%**. |
+| Measured server MSPT reduction | **PASS** | **Automated Server Telemetry** | MSPT reduction of **-19.4% – -32.9%** in villager-only scenarios. |
+| Zero overhead in control scenarios | **PASS** | **Automated Server Telemetry** | Control Scenario 4 shows 0 Brain calls, $\Delta \text{MSPT} = +0.07$ ms ($p > 0.05$). |
+| Reproducibility & statistical power | **PASS** | **Automated Server Telemetry** | 30 controlled alternating runs in Phase 7.9.7.5. |
 
 ---
 
-## 2. Решение шлюза
+## 2. Gate Decision
 
-### **ВЕРДИКТ: ПРИНЯТО С ОГРАНИЧЕНИЯМИ**
+### **VERDICT: ACCEPTED WITH BOUNDED CAVEATS**
 
-### Документированные ограниченные различия в поведении:
-1. **Частота тиков Brain для неподвижных жителей:** Неподвижные жители в стойлах и на кроватях выполняют `Brain.tick` с частотой 5 Гц (стойло) или 2 Гц (кровать) вместо 20 Гц.
-2. **Инвалидация POI и периодичность повторных попыток:** При уничтожении рабочего места житель оценивает замену POI каждые 4 тика (0.2 с) вместо 1 тика (0.05 с).
-3. **Граница джиттера сенсоров:** Джиттер задержки реакции на угрозу относительно ванильной версии ограничен $\le 3$ тиков (150 мс).
+### Documented Bounded Behavioral Differences & Verification Scope:
+1. **Brain Tick Rate for Stationary Villagers:** Stationary villagers in stalls and beds execute `Brain.tick` at 5 Hz (stall) or 2 Hz (bed) instead of 20 Hz.
+2. **POI Invalidation & Retry Cadence:** When a workstation is broken, the villager evaluates replacement POIs every 4 ticks (0.2 s) instead of every 1 tick (0.05 s).
+3. **Sensor Jitter Bound:** Threat reaction latency jitter relative to vanilla is bounded to $\le 3$ ticks (150 ms).
+4. **Interactive Client Testing Scope:** Automated server telemetry, unit tests, and static bytecode/source analysis verified all 13 contracts; however, **manual interactive client gameplay tests (e.g., wheat feeding, boat boarding, player-ignited TNT, and live client GUI click interactions) were NOT manually executed**.
 
-Все игровые системы остаются полностью функциональными, торговые экономики работают с полной целостностью, а производительность сервера существенно улучшена.
+All server-simulated village systems and trade restocking mechanics remain intact in automated telemetry and static analysis, and server CPU performance on villager workloads is substantially improved.
 
-Фаза 7.9 официально закрыта.
-Немедленно переходим к **Фазе 7.10: Кампания по оптимизации обработки сущностей**.
+Phase 7.9 is officially closed.
+Proceeding immediately to **Phase 7.10: Entity Processing Optimization Campaign**.

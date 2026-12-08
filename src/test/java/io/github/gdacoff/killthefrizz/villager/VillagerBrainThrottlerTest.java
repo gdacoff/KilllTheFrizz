@@ -21,29 +21,29 @@ class VillagerBrainThrottlerTest {
     }
 
     @Test
-    void stallIntervalGatingMath() {
+    void stallIntervalGatingUsesProductionHelper() {
         int stallInterval = 4;
         int entityId = 2;
         int evaluated = 0;
 
         for (int tick = 0; tick < stallInterval; tick++) {
-            long phase = (long) tick + entityId;
-            if (Math.floorMod(phase, stallInterval) == 0) {
+            if (VillagerBrainThrottler.isThrottleTick(tick, entityId, stallInterval)) {
                 evaluated++;
             }
         }
         assertEquals(1, evaluated, "Exactly 1 in 4 ticks must evaluate for stall state");
+        assertTrue(VillagerBrainThrottler.isThrottleTick(2, 2, 4));
+        assertFalse(VillagerBrainThrottler.isThrottleTick(0, 2, 4));
     }
 
     @Test
-    void bedIntervalGatingMath() {
+    void bedIntervalGatingUsesProductionHelper() {
         int bedInterval = 10;
         int entityId = 7;
         int evaluated = 0;
 
         for (int tick = 0; tick < bedInterval; tick++) {
-            long phase = (long) tick + entityId;
-            if (Math.floorMod(phase, bedInterval) == 0) {
+            if (VillagerBrainThrottler.isThrottleTick(tick, entityId, bedInterval)) {
                 evaluated++;
             }
         }
@@ -52,51 +52,84 @@ class VillagerBrainThrottlerTest {
 
     @Test
     void overflowSafetyAtMaxIntTickCount() {
-        int interval = 4;
-        int entityId = 100;
-        long tickCount = Integer.MAX_VALUE;
-
-        long phase = tickCount + entityId;
-        boolean result = Math.floorMod(phase, interval) == 0 || Math.floorMod(phase, interval) != 0;
-        assertTrue(result, "Modulo math must never throw on large integer values");
-        assertTrue(Math.floorMod(phase, interval) >= 0, "Modulo result must always be non-negative");
+        // Integer.MAX_VALUE + 100 = 2147483747; 2147483747 mod 4 == 3 -> false
+        assertFalse(VillagerBrainThrottler.isThrottleTick(Integer.MAX_VALUE, 100, 4),
+                "MAX_VALUE + 100 is not divisible by 4");
+        // Integer.MAX_VALUE + 101 = 2147483748; 2147483748 mod 4 == 0 -> true
+        assertTrue(VillagerBrainThrottler.isThrottleTick(Integer.MAX_VALUE, 101, 4),
+                "MAX_VALUE + 101 must wrap safely via long arithmetic and hit throttle tick");
     }
 
     @Test
     void negativeIdSafety() {
-        int interval = 4;
-        int entityId = -5;
-        int tick = 1;
-
-        long phase = (long) tick + entityId;
-        int rem = Math.floorMod(phase, interval);
-        assertTrue(rem >= 0 && rem < interval, "Math.floorMod must handle negative phase safely");
+        // (-5 + 1) = -4 -> floorMod(-4, 4) == 0 -> true
+        assertTrue(VillagerBrainThrottler.isThrottleTick(1, -5, 4),
+                "Negative phase divisible by interval must return true");
+        // (-5 + 2) = -3 -> floorMod(-3, 4) == 1 -> false
+        assertFalse(VillagerBrainThrottler.isThrottleTick(2, -5, 4),
+                "Negative phase not divisible by interval must return false");
     }
 
     @Test
-    void velocityThresholdBoundary() {
-        double thresholdSqr = 0.0009; // 0.03 * 0.03
+    void nonPositiveIntervalClampsToOne() {
+        assertTrue(VillagerBrainThrottler.isThrottleTick(3, 7, 0));
+        assertTrue(VillagerBrainThrottler.isThrottleTick(3, 7, -5));
+    }
+
+    @Test
+    void velocityThresholdBoundaryUsesProductionHelper() {
         double vSub = 0.029;
         double vSuper = 0.031;
 
-        assertTrue(vSub * vSub < thresholdSqr, "0.029 blocks/tick must be below moving threshold");
-        assertTrue(vSuper * vSuper > thresholdSqr, "0.031 blocks/tick must be above moving threshold");
+        assertFalse(VillagerBrainThrottler.isMovingHorizontally(vSub * vSub),
+                "0.029 blocks/tick must be below moving threshold");
+        assertTrue(VillagerBrainThrottler.isMovingHorizontally(vSuper * vSuper),
+                "0.031 blocks/tick must be above moving threshold");
+    }
+
+    @Test
+    void urgentStatesBypassThrottleInDecisionHelper() {
+        // Non-throttle tick (tick=1, id=0, interval=4 -> false when idle)
+        assertFalse(VillagerBrainThrottler.evaluateThrottleDecision(
+                false, 0, false, false, false, 0.0, false, 1, 0, 4, 10));
+
+        assertTrue(VillagerBrainThrottler.evaluateThrottleDecision(
+                true, 0, false, false, false, 0.0, false, 1, 0, 4, 10), "Trading must tick");
+        assertTrue(VillagerBrainThrottler.evaluateThrottleDecision(
+                false, 1, false, false, false, 0.0, false, 1, 0, 4, 10), "Hurt must tick");
+        assertTrue(VillagerBrainThrottler.evaluateThrottleDecision(
+                false, 0, true, false, false, 0.0, false, 1, 0, 4, 10), "On fire must tick");
+        assertTrue(VillagerBrainThrottler.evaluateThrottleDecision(
+                false, 0, false, true, false, 0.0, false, 1, 0, 4, 10), "Panicked/threatened must tick");
+        assertTrue(VillagerBrainThrottler.evaluateThrottleDecision(
+                false, 0, false, false, true, 0.0, false, 1, 0, 4, 10), "Navigating must tick");
+        assertTrue(VillagerBrainThrottler.evaluateThrottleDecision(
+                false, 0, false, false, false, 0.01, false, 1, 0, 4, 10), "Moving must tick");
+    }
+
+    @Test
+    void sleepingUsesBedIntervalInsteadOfStallInterval() {
+        // tick=4, id=0: divisible by stallInterval=4, NOT divisible by bedInterval=10
+        assertTrue(VillagerBrainThrottler.evaluateThrottleDecision(
+                false, 0, false, false, false, 0.0, false, 4, 0, 4, 10));
+        assertFalse(VillagerBrainThrottler.evaluateThrottleDecision(
+                false, 0, false, false, false, 0.0, true, 4, 0, 4, 10));
+        // tick=10, id=0: divisible by bedInterval=10
+        assertTrue(VillagerBrainThrottler.evaluateThrottleDecision(
+                false, 0, false, false, false, 0.0, true, 10, 0, 4, 10));
     }
 
     @Test
     void uniformPhaseStaggerAcrossFortyVillagers() {
         int stallInterval = 4;
-        int[] buckets = new int[stallInterval];
+        int tickZeroCount = 0;
 
         for (int id = 0; id < 40; id++) {
-            int tick = 0;
-            int bucket = Math.floorMod((long) tick + id, stallInterval);
-            buckets[bucket]++;
+            if (VillagerBrainThrottler.isThrottleTick(0, id, stallInterval)) {
+                tickZeroCount++;
+            }
         }
-
-        for (int b = 0; b < stallInterval; b++) {
-            assertEquals(10, buckets[b], "40 villagers must be evenly partitioned into 10 per phase tick");
-        }
+        assertEquals(10, tickZeroCount, "10 out of 40 villagers must tick on tick 0");
     }
 
     @Test
@@ -105,21 +138,5 @@ class VillagerBrainThrottlerTest {
         VillagerBrainThrottler.compensateSkippedTicks(null, 0);
         VillagerBrainThrottler.compensateSkippedTicks(null, -1);
         VillagerBrainThrottler.compensateSkippedTicks(null, 4);
-    }
-
-    @Test
-    void sensorCadenceCompensationMathematicalInvariant() {
-        int stallInterval = 4;
-        int worldTicks = 20;
-        int timeToTick = 20;
-
-        for (int tick = 1; tick <= worldTicks; tick++) {
-            if (tick % stallInterval == 0) {
-                int skipped = stallInterval - 1; // 3
-                timeToTick -= skipped;
-                timeToTick -= 1; // standard decrement
-            }
-        }
-        assertEquals(0, timeToTick, "After 20 world ticks with stallInterval=4, sensor timer must reach exactly 0");
     }
 }

@@ -46,36 +46,52 @@ public final class VillagerBrainThrottler {
             return true;
         }
         try {
-            if (villager.isTrading()) {
-                return true;
-            }
-            if (villager.hurtTime > 0 || villager.isOnFire()) {
-                return true;
-            }
-            if (villager.getBrain().isActive(Activity.PANIC)
+            boolean trading = villager.isTrading();
+            int hurtTime = villager.hurtTime;
+            boolean onFire = villager.isOnFire();
+            boolean panickedOrThreatened = villager.getBrain().isActive(Activity.PANIC)
                     || villager.getBrain().hasMemoryValue(MemoryModuleType.NEAREST_HOSTILE)
-                    || villager.getBrain().hasMemoryValue(MemoryModuleType.HURT_BY)) {
-                return true;
-            }
-            if (!villager.getNavigation().isDone()) {
-                return true;
-            }
-            if (villager.getDeltaMovement().horizontalDistanceSqr() > MOVING_VELOCITY_SQR) {
-                return true;
-            }
+                    || villager.getBrain().hasMemoryValue(MemoryModuleType.HURT_BY);
+            boolean navigating = !villager.getNavigation().isDone();
+            double horizontalVelocitySqr = villager.getDeltaMovement().horizontalDistanceSqr();
+            boolean sleeping = villager.isSleeping();
 
-            long phase = (long) villager.tickCount + villager.getId();
-
-            if (villager.isSleeping()) {
-                return Math.floorMod(phase, Math.max(1, bedInterval)) == 0;
-            }
-
-            return Math.floorMod(phase, Math.max(1, stallInterval)) == 0;
+            return evaluateThrottleDecision(trading, hurtTime, onFire, panickedOrThreatened,
+                    navigating, horizontalVelocitySqr, sleeping,
+                    villager.tickCount, villager.getId(), stallInterval, bedInterval);
         } catch (Throwable t) {
             KtfLogger.warnRateLimited("villager-brain-throttler",
                     "VillagerBrainThrottler failed; falling back to vanilla 20 Hz brain tick: {}", t.toString());
             return true;
         }
+    }
+
+    static boolean isThrottleTick(int tickCount, int entityId, int interval) {
+        long phase = (long) tickCount + entityId;
+        return Math.floorMod(phase, Math.max(1, interval)) == 0;
+    }
+
+    static boolean isMovingHorizontally(double horizontalVelocitySqr) {
+        return horizontalVelocitySqr > MOVING_VELOCITY_SQR;
+    }
+
+    static boolean evaluateThrottleDecision(
+            boolean trading,
+            int hurtTime,
+            boolean onFire,
+            boolean panickedOrThreatened,
+            boolean navigating,
+            double horizontalVelocitySqr,
+            boolean sleeping,
+            int tickCount,
+            int entityId,
+            int stallInterval,
+            int bedInterval) {
+        if (trading || hurtTime > 0 || onFire || panickedOrThreatened || navigating
+                || isMovingHorizontally(horizontalVelocitySqr)) {
+            return true;
+        }
+        return isThrottleTick(tickCount, entityId, sleeping ? bedInterval : stallInterval);
     }
 
     public static void compensateSkippedTicks(Brain<?> brain, int skipped) {

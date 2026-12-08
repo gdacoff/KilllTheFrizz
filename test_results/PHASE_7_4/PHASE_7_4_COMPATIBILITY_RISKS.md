@@ -1,65 +1,65 @@
-# Фаза 7.4 — Совместимость с модами и оценка рисков
+# Phase 7.4 — Mod Compatibility and Risk Assessment
 
-**Проект:** KilllTheFrizz  
-**Платформа:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21  
-**Стандарты:** `mixin-safety-audit`, `mc-game-logic-guard`  
+**Project:** KilllTheFrizz  
+**Platform:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21  
+**Standards:** `mixin-safety-audit`, `mc-game-logic-guard`  
 
-Данный документ описывает анализ потенциальных конфликтов архитектуры Phase 7.4 с популярными оптимизационными и контентными модами экосистемы NeoForge 1.21.1.
+This document describes an analysis of potential conflicts between the Phase 7.4 architecture and popular optimization and content mods in the NeoForge 1.21.1 ecosystem.
 
 ---
 
-## 1. Совместимость с оптимизационными модами
+## 1. Compatibility with Optimization Mods
 
 ### 1. Lithium / Radon / Canary
-- **Зона пересечения:** Оптимизация коллизий сущностей (`pushEntities`), AI goal ticking, chunk tracking.
-- **Риск:** Lithium заменяет ванильную коллекцию коллизий чанка на собственный пространственный кэш. Если KillTheFrizz отменяет вызов `move()` целиком через `@Inject(cancellable=true)`, кэш коллизий Lithium может рассинхронизироваться при неожиданном перемещении моба.
-- **Стратегия защиты:** 
-  1. Использование `@WrapOperation` из библиотеки `MixinExtras` вместо жесткой отмены. Это позволяет Lithium оборачивать вызов в свою очередь, сохраняя внутренние инварианты.
-  2. Запрет изменения позиции `(x, y, z)` сущности во время `Physics Sleep`. Если моб получает внешний сдвиг, он немедленно просыпается с вызовом оригинального `move()`.
+- **Overlap area:** Entity collision optimization (`pushEntities`), AI goal ticking, chunk tracking.
+- **Risk:** Lithium replaces vanilla chunk collision collections with its own spatial cache. If KillTheFrizz cancels `move()` entirely via `@Inject(cancellable=true)`, Lithium's collision cache could desync upon unexpected mob movement.
+- **Mitigation strategy:**
+  1. Use `@WrapOperation` from `MixinExtras` instead of hard cancellation. This lets Lithium wrap the call in turn, preserving internal invariants.
+  2. Prohibit modifying the entity's `(x, y, z)` position while in `Physics Sleep`. If a mob receives an external displacement, it immediately wakes up and invokes the original `move()`.
 
 ### 2. FerriteCore
-- **Зона пересечения:** Сжатие CompoundTag и дедупликация структур памяти.
-- **Риск:** Практически отсутствует. KillTheFrizz Phase 7.4 не изменяет формат сохранения NBT мобов.
-- **Статус:** Полная совместимость.
+- **Overlap area:** CompoundTag compression and memory structure deduplication.
+- **Risk:** Practically nonexistent. KillTheFrizz Phase 7.4 does not alter mob NBT serialization format.
+- **Status:** Full compatibility.
 
 ### 3. Sodium / Embeddium / Iris
-- **Зона пересечения:** Рендеринг и клиентское отсечение сущностей.
-- **Риск:** Если сервер переводит моба в `Physics Sleep` и обнуляет `deltaMovement`, клиентский рендерер интерполяции (`lerpSteps`) должен плавно завершить шаг без рывков ("stuttering").
-- **Стратегия защиты:** Сервер продолжает синхронизировать позицию моба при переходе в сон; интерполяция на клиенте завершается штатно.
+- **Overlap area:** Rendering and client-side entity culling.
+- **Risk:** If the server puts a mob into `Physics Sleep` and zeroes `deltaMovement`, the client interpolation renderer (`lerpSteps`) must finish its step smoothly without stuttering.
+- **Mitigation strategy:** The server continues synchronizing mob position upon entering sleep; client interpolation finishes normally.
 
 ---
 
-## 4. Совместимость с контентными AI-модами
+## 4. Compatibility with Content AI Mods
 
 ### 1. Alex's Mobs, Ice and Fire, Mowzie's Mobs
-- **Зона пересечения:** Пользовательские классы сущностей с кастомным поиском путей (`AdvancedPathNavigate`), анимациями GeckoLib и сложными стейт-машинами.
-- **Риск:** Кастомные мобы могут переопределять `customServerAiStep()` или вызывать навигацию напрямую из других методов.
-- **Стратегия защиты:**
-  1. **Strict Namespace Guard:** По умолчанию `AI Sleep` и `Physics Sleep` применяются **только к сущностям пространства имён `minecraft:`**.
-  2. Все сущности сторонних модов (например, `alexsmobs:*`) по умолчанию попадают в статус `BLACKLISTED`, пока явно не включены пользователем в конфигурационный whitelist.
+- **Overlap area:** Custom entity classes with custom pathfinding (`AdvancedPathNavigate`), GeckoLib animations, and complex state machines.
+- **Risk:** Custom mobs may override `customServerAiStep()` or invoke navigation directly from other methods.
+- **Mitigation strategy:**
+  1. **Strict Namespace Guard:** By default, `AI Sleep` and `Physics Sleep` apply **only to entities in the `minecraft:` namespace**.
+  2. All third-party mod entities (e.g., `alexsmobs:*`) fall into `BLACKLISTED` status by default unless explicitly enabled by the user in a configuration whitelist.
 
 ### 2. Easy Villagers / More Villagers / MCA Reborn
-- **Зона пересечения:** Изменение искусственного интеллекта жителей (`Villager`), перехват торговли и инвентарей.
-- **Риск:** MCA Reborn полностью заменяет `Villager` на собственный класс `HumanoidEntity`.
-- **Стратегия защиты:**
-  Инъекции в `Villager.customServerAiStep()` выполняются строго с таргетом на ванильный класс. Если житель подменяется сторонним классом, инъекция просто не срабатывает, не вызывая краша (`require = 0`).
+- **Overlap area:** Modifications to `Villager` AI, trading interception, and inventories.
+- **Risk:** MCA Reborn completely replaces `Villager` with its own `HumanoidEntity` class.
+- **Mitigation strategy:**
+  Injections into `Villager.customServerAiStep()` strictly target the vanilla class. When a villager is replaced by a third-party class, the injection simply does not apply without crashing (`require = 0`).
 
 ---
 
-## 3. Критические игровые инварианты (Game Logic Guard)
+## 3. Critical Game Logic Invariants (Game Logic Guard)
 
-| Игровой механизм | Потенциальный риск Phase 7.4 | Механизм защиты в архитектуре |
+| Game Mechanic | Potential Phase 7.4 Risk | Architectural Safeguard |
 |---|---|---|
-| **Max Entity Cramming** | Отключение урона от удушья в переполненном загоне | Расчёт `maxEntityCramming` в `pushEntities()` выполняется **до** фильтрации взаимного расталкивания. При скоплении > 24 мобов коровы продолжают получать урон от сдавливания. |
-| **Vanilla Despawn (32-128 блоков)** | Мобы зависают навечно в спящем состоянии | При пропуске `serverAiStep()` ручной инкремент `noActionTime++` сохраняется; ванильный деспавн работает бесперебойно. |
-| **Разрушение блоков под мобом** | Моб зависает в воздухе ("floating mob") | `BlockEvent.NeighborNotifyEvent` прослушивает блоки. При удалении блока под спящим мобом флаг `Physics Rest` мгновенно сбрасывается. |
-| **Поршни и слизь (Piston Physics)** | Поршень не может сдвинуть спящего моба | Вызов `pistonMove` инжектирует импульс напрямую в координаты, сбрасывая состояние покоя. |
+| **Max Entity Cramming** | Disabling suffocation damage in an overcrowded pen | `maxEntityCramming` evaluation in `pushEntities()` executes **before** mutual push filtering. In clusters > 24 mobs, cows still take cramming damage. |
+| **Vanilla Despawn (32-128 blocks)** | Mobs remain stuck forever in sleep state | When skipping `serverAiStep()`, manual `noActionTime++` increment is preserved; vanilla despawning operates uninterrupted. |
+| **Breaking blocks under a mob** | Mob floats in mid-air ("floating mob") | `BlockEvent.NeighborNotifyEvent` listens for block updates. If a block under a sleeping mob is removed, the `Physics Rest` flag clears immediately. |
+| **Pistons and slime (Piston Physics)** | A piston cannot push a sleeping mob | `pistonMove` injects momentum directly into coordinates, clearing the resting state. |
 
 ---
 
-## 4. Модульные аварийные рубильники (Config Safeguards)
+## 4. Modular Emergency Kill Switches (Config Safeguards)
 
-Каждая из пяти подсистем Phase 7.4 должна управляться независимым переключателем в `killthefrizz-server.toml`:
+Each of the five Phase 7.4 subsystems must be controlled by an independent toggle in `killthefrizz-server.toml`:
 
 ```toml
 [aiSleep]
@@ -77,4 +77,4 @@ enabled = true
 minMsptForDeepSleep = 40.0
 ```
 
-При возникновении конфликта с редким модом администратор сервера может точечно отключить проблемную подсистему (например, `physicsSleep.dampMutualPush = false`) без отключения остального мода.
+If a conflict arises with an uncommon mod, a server administrator can selectively disable the problematic subsystem (e.g., `physicsSleep.dampMutualPush = false`) without disabling the rest of the mod.

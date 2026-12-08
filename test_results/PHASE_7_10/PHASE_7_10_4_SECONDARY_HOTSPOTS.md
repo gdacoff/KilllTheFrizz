@@ -1,40 +1,40 @@
-# Фаза 7.10.4 — Вторичные очаги нагрузки при обработке сущностей
+# Phase 7.10.4 — Secondary Entity Processing Hotspots
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Цель:** Профилирование вторичных систем сущностей за пределами коллизий и Brain AI  
+**Objective:** Profile secondary entity systems beyond collisions and Brain AI  
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-В рамках фазы 7.10.4 проведён обзор вторичных операций над сущностями с целью выявить, представляют ли другие системы (диспетчеризация тиков, исполнение целей, выбор цели, отслеживание сущностей или генерация аллокаций) высокоэффективные цели для оптимизации.
-
----
-
-## 2. Оценка вторичных очагов нагрузки
-
-### 2.1 Пространственное разбиение секций сущностей и генерация аллокаций
-- **Механизм:** `Level.getEntities(Entity, AABB, Predicate)` обходит `TransientEntitySectionManager`.
-- **Результат:** Каждый вызов создаёт новый `ArrayList<Entity>`. При 250 коровах 37 241 вызов порождает свыше 37 000 списков массивов за 7,5 секунды ($\approx 5,000\text{ аллокаций/сек}$).
-- **Влияние:** Хотя сама аллокация в Eden-пространстве JVM выполняется быстро, генерация мусора запускает циклы G1 Young GC, когда сотни мобов скапливаются вместе.
-
-### 2.2 GoalSelector и TargetSelector
-- **Механизм:** Выполняет обход приоритезированных списков целей (`availableGoals` в `GoalSelector`).
-- **Результат:** Большинство пассивных целей (`BreedGoal`, `TemptGoal`) отсеиваются на первой булевой проверке (`isBreedingItem`, `playerHoldingFood`).
-- **Влияние:** Потребляет $\approx 0.6$ µs на моба, что вполне соразмерно для 200 мобов.
-
-### 2.3 Отслеживание сущностей и сетевая синхронизация
-- **Механизм:** `ChunkMap.TrackedEntity` обновляет широковещательные рассылки пакетов о перемещении сущностей.
-- **Результат:** В наших бенчмарках headless выделенного сервера с неподвижными или локализованными мобами сериализация пакетов нулевая или минимальная. В многопользовательских средах неподвижные мобы и так генерируют минимальный объём пакетов о перемещении.
+Phase 7.10.4 reviewed secondary entity operations to determine whether other subsystems (tick dispatch, goal execution, target selection, entity tracking, or allocation churn) represent high-leverage optimization targets.
 
 ---
 
-## 3. Сводка кандидатов для фазы 7.10.5
+## 2. Evaluation of Secondary Hotspots
 
-После анализа всех вторичных кандидатов **широкофазная обработка коллизий сущностей (`pushEntities()`)** выходит на первое место как единственная доминирующая, эмпирически обоснованная цель:
-- Она потребляет **$70\%$ времени цикла обработки сущностей** в плотных замкнутых пространствах.
-- Она является корневой причиной потолка производительности в сценариях с высокой плотностью скота.
-- Она обладает чётко определёнными инвариантами (cramming, толкание игроком, взаимный импульс).
+### 2.1 Entity Section Spatial Partitioning & Allocation Churn
+- **Mechanism:** `Level.getEntities(Entity, AABB, Predicate)` traverses `TransientEntitySectionManager`.
+- **Finding:** Every invocation allocates a new `ArrayList<Entity>`. With 250 cows, 37,241 calls generate over 37,000 array lists in 7.5 seconds ($\approx 5,000\text{ allocations/sec}$).
+- **Impact:** Although individual Eden-space allocations in the JVM are fast, this garbage churn triggers G1 Young GC cycles when hundreds of mobs cluster together.
 
-Переходим к **фазе 7.10.5: Реализация оптимизации широкофазной обработки коллизий**.
+### 2.2 GoalSelector & TargetSelector
+- **Mechanism:** Iterates prioritized goal lists (`availableGoals` in `GoalSelector`).
+- **Finding:** Most passive goals (`BreedGoal`, `TemptGoal`) short-circuit on their first boolean guard (`isBreedingItem`, `playerHoldingFood`).
+- **Impact:** Consumes $\approx 0.6\text{ }\mu\text{s}$ per mob, which is proportionate for 200 mobs.
+
+### 2.3 Entity Tracking & Network Sync
+- **Mechanism:** `ChunkMap.TrackedEntity` updates entity movement packet broadcasts.
+- **Finding:** In our headless dedicated-server benchmarks with stationary or localized mobs, packet serialization is zero or minimal. In multiplayer environments, stationary mobs already generate minimal movement packet traffic.
+
+---
+
+## 3. Summary of Candidates for Phase 7.10.5
+
+After reviewing all secondary candidates, **entity collision broadphase (`pushEntities()`)** stands out as the single dominant, empirically validated target:
+- It accounts for **$70\%$ of the entity processing loop** in dense enclosures.
+- It is the root cause of the performance ceiling in high-density livestock scenarios.
+- It has well-defined invariants (cramming, player pushing, mutual impulse).
+
+Proceeding to **Phase 7.10.5: Implementing Collision Broadphase Optimization**.

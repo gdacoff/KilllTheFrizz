@@ -1,30 +1,30 @@
-# Фаза 7.9.1 — Исследование узких мест всего сервера и аудит подсистем
+# Phase 7.9.1 — Full-Server Bottleneck Research & Subsystem Audit
 
-**Кампания:** Master Engineering Campaign (Фаза 7.8 → Фаза 7.9)  
-**Проект:** KilllTheFrizz  
+**Campaign:** Master Engineering Campaign (Phase 7.8 → Phase 7.9)  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-03  
-**Статус:** ЗАВЕРШЕНО (результат подфазы 7.9.1)
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-03  
+**Status:** COMPLETED (Phase 7.9.1 Deliverable)
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-Чтобы избежать типичной ошибки — оптимизации второстепенных или предположительных операций — в фазе 7.9.1 проводится систематический аудит всех подсистем Minecraft 1.21.1 / NeoForge 21.1.265.
+To avoid the common engineering pitfall of optimizing secondary or speculative operations, Phase 7.9.1 conducts a systematic audit across all subsystems of Minecraft 1.21.1 / NeoForge 21.1.265.
 
-Бюджет тика сервера ($50.0 \text{ ms}$ для 20 TPS) был оценён по следующим направлениям:
-1. **Подсистема симуляции сущностей:** мобовый ИИ, архитектуры Brain / Sensor, навигация, Goal Selectors и физические коллизии.
-2. **Подсистема симуляции мира:** тики Block Entity, случайные тики блоков, запланированные тики и обновления жидкостей.
-3. **Подсистема JVM и памяти:** интенсивность аллокаций, паузы сборки мусора и бюджеты инлайнинга HotSpot C2 JIT.
-4. **Подсистема серверной инфраструктуры:** диспетчеризация сетевых пакетов, синхронизация отслеживания сущностей и диспетчеризация шины событий модов.
+The server tick budget ($50.0 \text{ ms}$ for 20 TPS) was evaluated across the following areas:
+1. **Entity Simulation Subsystem:** mob AI, Brain / Sensor architectures, navigation, Goal Selectors, and physical collisions.
+2. **World Simulation Subsystem:** Block Entity ticks, random block ticks, scheduled ticks, and fluid updates.
+3. **JVM & Memory Subsystem:** allocation rate, garbage collection pauses, and HotSpot C2 JIT inlining budgets.
+4. **Server Infrastructure Subsystem:** network packet dispatch, entity tracking synchronization, and mod event bus dispatch.
 
-### Основной вывод исследования:
-**Подсистема симуляции сущностей** занимает более **$75\%$ общего активного процессорного времени сервера** в стандартных игровых условиях. Внутри этой подсистемы **вычисление Brain и Sensor у жителей** является бесспорным крупнейшим вычислительным горячим пятном, потребляя **в $25\times$ больше процессорного времени на сущность, чем любой стандартный моб**.
+### Key Research Finding:
+The **Entity Simulation Subsystem** accounts for over **$75\%$ of total active server CPU time** under standard gameplay conditions. Within this subsystem, **Villager Brain and Sensor evaluation** is the undisputed largest computational hotspot, consuming **$25\times$ more CPU time per entity than any standard mob**.
 
 ---
 
-## 2. Профилировочный аудит подсистем всего сервера
+## 2. Full-Server Subsystem Profiling Audit
 
 ```
 Minecraft 1.21.1 Server Tick Loop (50.0 ms Budget)
@@ -54,73 +54,73 @@ Minecraft 1.21.1 Server Tick Loop (50.0 ms Budget)
 
 ---
 
-## 3. Разбор подсистем и анализ масштабируемости
+## 3. Subsystem Breakdown & Scalability Analysis
 
-### 3.1 Подсистема симуляции сущностей (Оценка: 9.8 / 10 — основная цель)
-- **Измеренная задержка CPU:**
-  - Стандартный пассивный моб (корова/свинья/овца): $1,160 \pm 54 \text{ ns/tick}$
-  - Враждебный моб (зомби/скелет): $\approx 2,100 \text{ ns/tick}$
-  - Житель (`Villager.customServerAiStep`): **$29,000 - 30,000 \text{ ns/tick}$**
-  - Активное расталкивание сущностей (`LivingEntity.pushEntities`): $1,826 \pm 34 \text{ ns/tick}$
-- **Характеристики масштабируемости:**
-  - ИИ стандартных мобов масштабируется линейно $O(N)$ по количеству сущностей.
-  - Вычисления расталкивания в плотных загонах масштабируются квадратично $O(k^2)$ по локальной плотности кластера из-за пространственных срезовых запросов.
-  - ИИ жителей масштабируется как $O(V \times S \times E)$, где $V$ — жители, $S$ — сенсоры, $E$ — близлежащие сущности-кандидаты.
-- **Вердикт аудита:** именно в этой подсистеме возникает >80% замедлений сервера в населённых выживальческих базах.
+### 3.1 Entity Simulation Subsystem (Score: 9.8 / 10 — Primary Target)
+- **Measured CPU Latency:**
+  - Standard passive mob (Cow/Pig/Sheep): $1,160 \pm 54 \text{ ns/tick}$
+  - Hostile mob (Zombie/Skeleton): $\approx 2,100 \text{ ns/tick}$
+  - Villager (`Villager.customServerAiStep`): **$29,000 - 30,000 \text{ ns/tick}$**
+  - Active entity pushing (`LivingEntity.pushEntities`): $1,826 \pm 34 \text{ ns/tick}$
+- **Scalability Characteristics:**
+  - Standard mob AI scales linearly $O(N)$ with entity count.
+  - Pushing computations in dense pens scale quadratically $O(k^2)$ with local cluster density due to spatial slice queries.
+  - Villager AI scales as $O(V \times S \times E)$, where $V$ = villagers, $S$ = sensors, and $E$ = nearby candidate entities.
+- **Audit Verdict:** This subsystem is where >80% of server slowdowns originate in populated survival bases.
 
-### 3.2 Подсистема симуляции мира (Оценка: 4.2 / 10 — вторичная цель)
-- **Измеренная задержка CPU:** в нашей бенчмарк-среде с 9 forceloaded чанками тики чанков потребляли $< 0.4 \text{ ms/tick}$.
-- **Масштабируемость:** масштабируется по количеству загруженных чанков ($O(C)$). На крупных мультиплеерных серверах с 10 игроками, распределёнными по 1,000 чанкам, тики чанков возрастают до $3.0 - 5.0 \text{ ms/tick}$.
-- **Вердикт аудита:** в изолированных фермерских и деревенских нагрузках симуляция мира пренебрежимо мала. Она становится значимой только в сценариях исследования мира большим числом игроков (решается через `AdaptiveDistance`).
+### 3.2 World Simulation Subsystem (Score: 4.2 / 10 — Secondary Target)
+- **Measured CPU Latency:** In our benchmark environment with 9 forceloaded chunks, chunk ticking consumed $< 0.4 \text{ ms/tick}$.
+- **Scalability:** Scales with loaded chunk count ($O(C)$). On large multiplayer servers with 10 players spread across 1,000 chunks, chunk ticking rises to $3.0 - 5.0 \text{ ms/tick}$.
+- **Audit Verdict:** In isolated farm and village workloads, world simulation is negligible. It only becomes significant in multi-player world exploration scenarios (addressed via `AdaptiveDistance`).
 
-### 3.3 JVM, сборка мусора и интенсивность аллокаций (Оценка: 3.5 / 10)
-- **Сборщик мусора:** G1GC с выделением 4GB кучи.
-- **Измеренные паузы:** во всех 30 прогонах бенчмарка паузы young generation G1GC происходили с интервалами 25–45 секунд при длительности пауз $3.2 - 6.8 \text{ ms}$.
-- **Горячие точки аллокаций:**
-  1. `level().getEntities(...)` создаёт временные экземпляры `ArrayList` при каждом активном вызове `pushEntities()`.
-  2. `Brain.tick()` создаёт аллокации итераторов по наборам `Activity` и `BehaviorControl`.
-- **Вердикт аудита:** паузы GC не превышают бюджет тика в 50 ms; однако интенсивность аллокаций внутри циклов тика сущностей определяет частоту GC.
+### 3.3 JVM, Garbage Collection & Allocation Rate (Score: 3.5 / 10)
+- **Garbage Collector:** G1GC with a 4GB heap allocation.
+- **Measured Pauses:** Across all 30 benchmark runs, G1GC young generation pauses occurred at 25–45 second intervals with pause durations of $3.2 - 6.8 \text{ ms}$.
+- **Allocation Hotspots:**
+  1. `level().getEntities(...)` creates temporary `ArrayList` instances on every active `pushEntities()` call.
+  2. `Brain.tick()` creates iterator allocations over `Activity` and `BehaviorControl` sets.
+- **Audit Verdict:** GC pauses do not exceed the 50 ms tick budget; however, allocation rates inside entity tick loops drive GC frequency.
 
-### 3.4 Серверная инфраструктура и сеть (Оценка: 2.1 / 10)
-- **Накладные расходы пакетов:** минимальны на выделенном бенчмарк-сервере с 0 подключённых игроков. В мультиплеере пакеты `EntityPositionSync` масштабируются по движению сущностей.
-- **Вердикт аудита:** спящие сущности уже снижают сетевой трафик за счёт устранения мелких обновлений позиции при блуждании. Инфраструктура не является основным узким местом.
+### 3.4 Server Infrastructure & Network (Score: 2.1 / 10)
+- **Packet Overhead:** Minimal on a dedicated benchmark server with 0 connected players. In multiplayer, `EntityPositionSync` packets scale with entity movement.
+- **Audit Verdict:** Sleeping entities already reduce network traffic by eliminating micro-movement position updates during wandering. Infrastructure is not a primary bottleneck.
 
 ---
 
-## 4. Вычислительная асимметрия жителей
+## 4. The Villager Computational Asymmetry
 
-Наиболее поразительный эмпирический результат этого аудита — **асимметрия между жителями и всеми остальными мобами**:
+The single most striking empirical finding of this audit is the **asymmetry between Villagers and all other mobs**:
 
 $$\text{Cost of 1 Villager} \approx \text{Cost of 25 Cows}$$
 
-| Класс сущности | Фреймворк ИИ | Сенсоров за тик | Пространственных запросов за тик | Средняя задержка (ns) | Относительный вес нагрузки |
+| Entity Class | AI Framework | Sensors per Tick | Spatial Queries per Tick | Mean Latency (ns) | Relative Workload Weight |
 |---|---|---|---|---|---|
-| **Корова / Овца / Свинья** | `GoalSelector` | 0 | 0 | $1,160 \text{ ns}$ | **1.0x (базовая)** |
-| **Зомби / Скелет** | `GoalSelector` + Target | 0 | 1 (радиус цели) | $\approx 2,100 \text{ ns}$ | **1.8x** |
-| **Железный голем** | `GoalSelector` | 0 | 1 (враждебные) | $\approx 2,400 \text{ ns}$ | **2.1x** |
-| **Житель** | **`Brain` + Sensors + POI**| **До 8** | **5 до 12 (чанки + POI)**| **$\approx 29,500 \text{ ns}$** | **25.4x** |
+| **Cow / Sheep / Pig** | `GoalSelector` | 0 | 0 | $1,160 \text{ ns}$ | **1.0x (Baseline)** |
+| **Zombie / Skeleton** | `GoalSelector` + Target | 0 | 1 (Target radius) | $\approx 2,100 \text{ ns}$ | **1.8x** |
+| **Iron Golem** | `GoalSelector` | 0 | 1 (Hostiles) | $\approx 2,400 \text{ ns}$ | **2.1x** |
+| **Villager** | **`Brain` + Sensors + POI**| **Up to 8** | **5 to 12 (Chunks + POI)**| **$\approx 29,500 \text{ ns}$** | **25.4x** |
 
-### Почему ИИ жителей уникально дорог:
-1. **Сенсоры (`Sensor.tick()`):**
-   Каждый житель поддерживает до 8 экземпляров сенсоров:
-   - `NearestLivingEntities` (сканирует цилиндр в 16 блоков каждые 16 тиков).
-   - `NearestBedSensor` (запрашивает воксельные секции `PoiManager`).
-   - `SecondaryPoiSensor` (запрашивает блоки рабочих мест).
-   - `VillagerHostilesSensor` (запрашивает зомби, иллагеров, рейды).
+### Why Villager AI Is Uniquely Expensive:
+1. **Sensors (`Sensor.tick()`):**
+   Each villager maintains up to 8 sensor instances:
+   - `NearestLivingEntities` (scans a 16-block cylinder every 16 ticks).
+   - `NearestBedSensor` (queries `PoiManager` voxel sections).
+   - `SecondaryPoiSensor` (queries workstation blocks).
+   - `VillagerHostilesSensor` (queries zombies, illagers, raids).
    - `VillagerBabiesSensor`, `PlayerSensor`, `GolemSensor`.
-2. **Списки управления поведением:**
-   Внутри `Brain.tick()` поведения разделены по режимам `Activity` (`CORE`, `IDLE`, `WORK`, `REST`, `MEET`, `PANIC`, `RAID`).
-   Каждый тик каждое поведение в активном режиме вычисляет `checkExtraStartConditions()`, что включает проверки воксельных координат и поиск достижимости пути.
-3. **Ирония безопасности белого списка:**
-   Поскольку в фазе 7.1 жители были занесены в чёрный список для предотвращения регрессий торговли и расписания, **жители продолжают выполнять это вычисление в 30 μs на 100% тиков**, что делает их бесспорным горячим пятном сервера №1 из оставшихся.
+2. **Behavior Control Lists:**
+   Inside `Brain.tick()`, behaviors are partitioned across `Activity` modes (`CORE`, `IDLE`, `WORK`, `REST`, `MEET`, `PANIC`, `RAID`).
+   Every tick, every behavior in an active mode evaluates `checkExtraStartConditions()`, involving voxel coordinate checks and path reachability lookups.
+3. **The Allowlist Safety Irony:**
+   Because Phase 7.1 blocklisted villagers from sleeping to prevent trading and schedule regressions, **villagers continue executing this 30 μs computation on 100% of ticks**, making them the undisputed #1 remaining server hotspot.
 
 ---
 
-## 5. Чек-лист критериев приёмки
+## 5. Acceptance Criteria Checklist
 
-- [x] Исследованы все 4 основные подсистемы сервера.
-- [x] Симуляция сущностей определена как доминирующий потребитель времени тика (>75%).
-- [x] Для каждого компонента количественно определены наносекундные задержки и характеристики масштабируемости.
-- [x] Вычислительная асимметрия жителей задокументирована с измеренными данными.
+- [x] All 4 major server subsystems researched.
+- [x] Entity simulation identified as the dominant tick-time consumer (>75%).
+- [x] Nanosecond latencies and scalability characteristics quantified per component.
+- [x] Villager computational asymmetry documented with measured data.
 
-**Статус подфазы 7.9.1: ПРОЙДЕНО.** Переход к подфазе 7.9.2 (ранжирование горячих точек).
+**Phase 7.9.1 Status: PASSED.** Proceeding to Phase 7.9.2 (Hotspot Ranking).

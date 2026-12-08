@@ -1,93 +1,93 @@
-# Отчёт о реализации фазы 7.6 — диагностический профилировочный движок KtfProfiler
+# Phase 7.6 Implementation Report — KtfProfiler Diagnostic Profiling Engine
 
-## 1. Краткое резюме
+## 1. Executive Summary
 
-- **Компонент:** `io.github.gdacoff.killthefrizz.profiling.KtfProfiler`
-- **Платформа:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21 / MixinExtras 0.5.5
-- **Ветка:** `phase-7-core-sleepingentities`
-- **Базовый коммит:** `eb2408b`
-- **Статус:** Полностью реализовано, проверено 12 новыми модульными тестами (всего 99/99 в наборе), изменений в основной логике sleeping не внесено.
+- **Component:** `io.github.gdacoff.killthefrizz.profiling.KtfProfiler`
+- **Platform:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21 / MixinExtras 0.5.5
+- **Branch:** `phase-7-core-sleepingentities`
+- **Base Commit:** `eb2408b`
+- **Status:** Fully implemented, verified with 12 new unit tests (99/99 total in suite), no changes made to core sleeping logic.
 
-Фаза 7.6 реализует диагностический профилировщик, спроектированный в фазе 7.5. Он обеспечивает прямое измерение горячего пути `SleepingEntities` в игре, разделяя накладные расходы, время выполнения AI, отменённые вызовы AI и время коллизий сущностей.
-
----
-
-## 2. Архитектура и принципы проектирования
-
-### A. Нулевые накладные расходы в неактивном состоянии
-- `recording` — единственное поле `volatile boolean`, инициализированное значением `false`.
-- Вызывающий код защищает каждую операцию записи условием `if (KtfProfiler.isRecording())`.
-- В отключённом состоянии (по умолчанию) не происходит вызовов `System.nanoTime()`, не создаются объекты, не захватываются блокировки синхронизации и не накапливается статистика.
-- JIT-компилятор встраивает проверки `KtfProfiler.isRecording()` с почти нулевыми накладными расходами по инструкциям (< 0.5 нс).
-
-### B. Модель конкурентности с единственным серверным потоком
-- Методы тика сущностей на горячем пути (`Mob.serverAiStep()`, `IdleChecker.shouldSleep()`, `LivingEntity.pushEntities()`) выполняются исключительно в серверном потоке.
-- Внутренние метрики-аккумуляторы (`idleCheckCalls`, `idleCheckTotalNanos`, `idleCheckMaxNanos`, `serverAiStepCalls`, `serverAiStepTotalNanos`, `serverAiStepMaxNanos`, `skippedAiCalls`, `pushEntitiesCalls`, `pushEntitiesTotalNanos`, `pushEntitiesMaxNanos`) хранятся в примитивных полях `long` и обновляются без конкуренции за блокировки.
-- Управление жизненным циклом (`start`, `stop`, `reset`) использует модификаторы `synchronized` для обеспечения видимости памяти и атомарности переходов состояния при вызове из команд или внешних потоков.
-- Мгновенные снимки статистики публикуются через неизменяемую запись `Snapshot` (`KtfProfiler.Snapshot`).
-
-### C. Автоматические сессии, ограниченные тиками
-- Запуск профилировщика через `/killthefrizz profile start [ticks]` устанавливает обратный отсчёт тиков.
-- `KtfProfiler.onServerTickPost(ServerTickEvent.Post event)` зарегистрирован в `NeoForge.EVENT_BUS`.
-- На каждом серверном тике выполняется декремент `remainingTicks`. Когда счётчик достигает нуля, профилировщик автоматически останавливается, фиксирует замороженный `Snapshot` и устанавливает `recording = false`.
+Phase 7.6 implements the diagnostic profiler designed in Phase 7.5. It provides direct in-game measurement of the `SleepingEntities` hot path, separating idle-check overhead, AI execution time, cancelled AI calls, and entity collision time.
 
 ---
 
-## 3. Инструментирование Mixin и аудит безопасности
+## 2. Architecture and Design Principles
 
-### A. `MobMixin.java` (инструментирование AI-шага и проверки простоя)
-- **Целевой метод:** `net.minecraft.world.entity.Mob#serverAiStep()`
-- **Точки внедрения:**
+### A. Zero Overhead When Inactive
+- `recording` is a single `volatile boolean` field initialized to `false`.
+- Calling code guards every recording operation with `if (KtfProfiler.isRecording())`.
+- When disabled (default), no `System.nanoTime()` calls occur, no objects are allocated, no synchronization locks are acquired, and no statistics accumulate.
+- The JIT compiler inlines `KtfProfiler.isRecording()` checks with near-zero instruction overhead (< 0.5 ns).
+
+### B. Single-Server-Thread Concurrency Model
+- Hot-path entity tick methods (`Mob.serverAiStep()`, `IdleChecker.shouldSleep()`, `LivingEntity.pushEntities()`) execute exclusively on the server thread.
+- Internal metric accumulators (`idleCheckCalls`, `idleCheckTotalNanos`, `idleCheckMaxNanos`, `serverAiStepCalls`, `serverAiStepTotalNanos`, `serverAiStepMaxNanos`, `skippedAiCalls`, `pushEntitiesCalls`, `pushEntitiesTotalNanos`, `pushEntitiesMaxNanos`) are stored in primitive `long` fields and updated without lock contention.
+- Lifecycle management (`start`, `stop`, `reset`) uses `synchronized` modifiers to guarantee memory visibility and atomic state transitions when invoked from commands or external threads.
+- Point-in-time statistics snapshots are published via an immutable `Snapshot` record (`KtfProfiler.Snapshot`).
+
+### C. Automatic Tick-Bounded Sessions
+- Starting the profiler via `/killthefrizz profile start [ticks]` sets a tick countdown.
+- `KtfProfiler.onServerTickPost(ServerTickEvent.Post event)` is registered on `NeoForge.EVENT_BUS`.
+- On each server tick, `remainingTicks` is decremented. When the counter reaches zero, the profiler automatically stops, freezes the `Snapshot`, and sets `recording = false`.
+
+---
+
+## 3. Mixin Instrumentation and Safety Audit
+
+### A. `MobMixin.java` (AI-Step and Idle-Check Instrumentation)
+- **Target Method:** `net.minecraft.world.entity.Mob#serverAiStep()`
+- **Injection Points:**
   1. `@At("HEAD")`, `cancellable = true`:
-     - Сбрасывает `@Unique private long ktf$aiStartNanos = 0L;` для защиты от остаточного состояния.
-     - Если `KtfProfiler.isRecording()` активен, записывает `t0 = System.nanoTime()`.
-     - Выполняет `boolean sleep = IdleChecker.shouldSleep(mob, this.ktf$wasSleeping);`.
-     - Записывает `KtfProfiler.recordIdleCheck(System.nanoTime() - t0)`.
-     - Если `sleep == true`:
-       - Инкрементирует `KtfProfiler.recordSkippedAi()`.
-       - Инкрементирует `mob.setNoActionTime(...)`.
-       - Записывает `KtfStats.recordSkippedAiTick()`.
-       - Вызывает `ci.cancel()`.
-       - Немедленно возвращает управление.
-     - Если `sleep == false` (бодрствующая сущность):
-       - Устанавливает `this.ktf$aiStartNanos = System.nanoTime();`.
-       - Позволяет выполниться телу ванильного `serverAiStep()`.
+     - Resets `@Unique private long ktf$aiStartNanos = 0L;` to guard against leftover state.
+     - If `KtfProfiler.isRecording()` is active, records `t0 = System.nanoTime()`.
+     - Executes `boolean sleep = IdleChecker.shouldSleep(mob, this.ktf$wasSleeping);`.
+     - Records `KtfProfiler.recordIdleCheck(System.nanoTime() - t0)`.
+     - If `sleep == true`:
+       - Increments `KtfProfiler.recordSkippedAi()`.
+       - Increments `mob.setNoActionTime(...)`.
+       - Records `KtfStats.recordSkippedAiTick()`.
+       - Calls `ci.cancel()`.
+       - Returns immediately.
+     - If `sleep == false` (awake entity):
+       - Sets `this.ktf$aiStartNanos = System.nanoTime();`.
+       - Allows the vanilla `serverAiStep()` body to execute.
   2. `@At("RETURN")`:
-     - Проверяет `if (this.ktf$aiStartNanos != 0L)`.
-     - Вычисляет `duration = System.nanoTime() - this.ktf$aiStartNanos`.
-     - Сбрасывает `this.ktf$aiStartNanos = 0L`.
-     - Записывает `KtfProfiler.recordServerAiStep(duration)`.
+     - Checks `if (this.ktf$aiStartNanos != 0L)`.
+     - Computes `duration = System.nanoTime() - this.ktf$aiStartNanos`.
+     - Resets `this.ktf$aiStartNanos = 0L`.
+     - Records `KtfProfiler.recordServerAiStep(duration)`.
 
 > [!IMPORTANT]
-> **Гарантия отмены:**
-> При `sleep == true` вызов `ci.cancel()` завершает выполнение метода на HEAD. Поскольку `this.ktf$aiStartNanos` равен `0L`, отменённые вызовы AI **НИКОГДА** не учитываются как выполненные вызовы AI, и их длительность не накапливается.
+> **Cancellation Guarantee:**
+> When `sleep == true`, calling `ci.cancel()` terminates method execution at HEAD. Because `this.ktf$aiStartNanos` is `0L`, cancelled AI calls are **NEVER** counted as executed AI calls, and their duration is not accumulated.
 
-### B. `LivingEntityMixin.java` (инструментирование коллизий и толкания)
-- **Целевой метод:** `net.minecraft.world.entity.LivingEntity#pushEntities()`
-- **Зарегистрирован в:** `killthefrizz.mixins.json`
-- **Точки внедрения:**
+### B. `LivingEntityMixin.java` (Collision and Pushing Instrumentation)
+- **Target Method:** `net.minecraft.world.entity.LivingEntity#pushEntities()`
+- **Registered in:** `killthefrizz.mixins.json`
+- **Injection Points:**
   1. `@At("HEAD")`:
-     - Если идёт запись, сохраняет `this.ktf$pushStartNanos = System.nanoTime();`, иначе сбрасывает в `0L`.
+     - If recording, stores `this.ktf$pushStartNanos = System.nanoTime();`; otherwise resets to `0L`.
   2. `@At("RETURN")`:
-     - Если `this.ktf$pushStartNanos != 0L`:
-       - Вычисляет `duration = System.nanoTime() - this.ktf$pushStartNanos`.
-       - Сбрасывает `this.ktf$pushStartNanos = 0L`.
-       - Записывает `KtfProfiler.recordPushEntities(duration)`.
+     - If `this.ktf$pushStartNanos != 0L`:
+       - Computes `duration = System.nanoTime() - this.ktf$pushStartNanos`.
+       - Resets `this.ktf$pushStartNanos = 0L`.
+       - Records `KtfProfiler.recordPushEntities(duration)`.
 
 ---
 
-## 4. Диагностические команды
+## 4. Diagnostic Commands
 
-Интегрированы в `/killthefrizz profile` через Brigadier в `KtfCommands.java`:
+Integrated under `/killthefrizz profile` via Brigadier in `KtfCommands.java`:
 
-| Команда | Права | Описание |
+| Command | Permission | Description |
 |---|---|---|
-| `/killthefrizz profile start [ticks]` | Уровень 2 (OP) | Запускает запись на указанное число тиков (по умолчанию: 100). |
-| `/killthefrizz profile stop` | Уровень 2 (OP) | Вручную останавливает активную сессию и замораживает текущий снимок. |
-| `/killthefrizz profile report` | Уровень 0 (все) | Выводит вызывающему отформатированный отчёт с метриками. |
-| `/killthefrizz profile reset` | Уровень 2 (OP) | Останавливает профилировщик и обнуляет все накопленные счётчики и снимки. |
+| `/killthefrizz profile start [ticks]` | Level 2 (OP) | Starts recording for the specified number of ticks (default: 100). |
+| `/killthefrizz profile stop` | Level 2 (OP) | Manually stops an active session and freezes the current snapshot. |
+| `/killthefrizz profile report` | Level 0 (all) | Outputs a formatted metrics report to the caller. |
+| `/killthefrizz profile reset` | Level 2 (OP) | Stops the profiler and zeroes all accumulated counters and snapshots. |
 
-### Пример формата вывода
+### Sample Output Format
 ```text
 KilllTheFrizz profiler: STOPPED
   Recorded ticks: 100
@@ -112,23 +112,23 @@ KilllTheFrizz profiler: STOPPED
 
 ---
 
-## 5. Верификация и набор тестов
+## 5. Verification and Test Suite
 
-Набор модульных тестов `KtfProfilerTest.java` (12 тестов) подтверждает:
-1. `inactiveByDefault`: Профилировщик запускается отключённым; начальный снимок пуст.
-2. `noAccumulationWhenInactive`: Вызовы записи не изменяют статистику в неактивном состоянии.
-3. `accumulatesWhenActive`: В активном состоянии записываются вызовы, суммарные наносекунды, максимальные наносекунды и средние наносекунды.
-4. `separatesSkippedAndExecutedAi`: Отменённые/пропущенные вызовы AI не учитываются как выполненные вызовы AI.
-5. `autoStopsAfterSpecifiedTicks`: Автоматически отключается после заданного числа тиков.
-6. `resetClearsEverything`: Сбрасывает аккумуляторы и снимок в пустое состояние.
-7. `formatReportContainsKeyFields`: Вывод отчёта содержит все разделы, единицы измерения и теги статуса.
-8. `invalidTickCountClampedToOne`: Неположительные значения тиков безопасно ограничиваются 1 тиком.
-9. `repeatedStartResetsAccumulators`: Запуск новой сессии очищает предыдущие данные.
-10. `repeatedStopIsIdempotent`: Многократная остановка безопасна и детерминирована.
-11. `maxTimeTracksLargestSample`: Точно отслеживает максимальные выбросы длительности выполнения.
-12. `tickPostIgnoredWhenInactive`: Серверные события тика игнорируются, когда профилирование не ведётся.
+The `KtfProfilerTest.java` unit test suite (12 tests) confirms:
+1. `inactiveByDefault`: Profiler starts disabled; initial snapshot is empty.
+2. `noAccumulationWhenInactive`: Recording calls do not alter statistics while inactive.
+3. `accumulatesWhenActive`: When active, calls, total nanoseconds, max nanoseconds, and average nanoseconds are recorded.
+4. `separatesSkippedAndExecutedAi`: Cancelled/skipped AI calls are not counted as executed AI calls.
+5. `autoStopsAfterSpecifiedTicks`: Automatically stops after the specified number of ticks.
+6. `resetClearsEverything`: Resets accumulators and snapshot to an empty state.
+7. `formatReportContainsKeyFields`: Report output contains all sections, units, and status tags.
+8. `invalidTickCountClampedToOne`: Non-positive tick counts are safely clamped to 1 tick.
+9. `repeatedStartResetsAccumulators`: Starting a new session clears previous data.
+10. `repeatedStopIsIdempotent`: Repeated stopping is safe and deterministic.
+11. `maxTimeTracksLargestSample`: Accurately tracks maximum execution duration outliers.
+12. `tickPostIgnoredWhenInactive`: Server tick events are ignored when profiling is not running.
 
-**Выполнение полного набора тестов:**
-- Выполнено 99 модульных тестов (`gradlew test --rerun`).
-- 0 сбоев, 0 ошибок, 0 пропущено.
-- Архив мода собран без ошибок (`gradlew assemble`).
+**Full Test Suite Execution:**
+- 99 unit tests executed (`gradlew test --rerun`).
+- 0 failures, 0 errors, 0 skipped.
+- Mod archive built without errors (`gradlew assemble`).

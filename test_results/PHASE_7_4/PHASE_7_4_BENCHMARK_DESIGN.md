@@ -1,96 +1,96 @@
-# Фаза 7.4 — Методология научного бенчмаркинга и проектирование метрик
+# Phase 7.4 — Scientific Benchmarking Methodology and Metric Design
 
-**Проект:** KilllTheFrizz  
-**Платформа:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21  
-**Стандарты:** `mc-benchmark-integrity`, `jvm-perf-engineering`  
+**Project:** KilllTheFrizz  
+**Platform:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21  
+**Standards:** `mc-benchmark-integrity`, `jvm-perf-engineering`  
 
-Строгий регламент инструментального профилирования архитектуры Phase 7.4. Запрещается использование теоретических коэффициентов как доказательства производительности.
+Strict instrumental profiling protocol for the Phase 7.4 architecture. Using theoretical coefficients as proof of performance is prohibited.
 
 ---
 
-## 1. Метрическая модель и формулы расчёта
+## 1. Metric Model and Calculation Formulas
 
-Вместо эвристического умножения на `0.08 ms` вводятся прямые аппаратные и статистические метрики:
+Instead of heuristically multiplying by `0.08 ms`, direct hardware and statistical metrics are introduced:
 
-### 1. Чистое время CPU на сущность ($T_{\text{entity}}$)
-Измеряется через Java Flight Recorder (JFR) или Spark Async-Profiler по стеку вызовов:
+### 1. Net CPU Time per Entity ($T_{\text{entity}}$)
+Measured via Java Flight Recorder (JFR) or Spark Async-Profiler call stacks:
 $$T_{\text{entity}} = \frac{\sum T(\text{ServerLevel.tickEntities})}{N_{\text{entities}} \times N_{\text{ticks}}}$$
-- **Единица измерения:** Микросекунды ($\mu\text{s}$) на сущность за тик.
-- **Целевой показатель:** Снижение $T_{\text{cow}}$ с текущих ~45–60 $\mu\text{s}$ до < 15 $\mu\text{s}$ в переполненном загоне.
+- **Unit:** Microseconds ($\mu\text{s}$) per entity per tick.
+- **Target:** Reduce $T_{\text{cow}}$ from the current ~45–60 $\mu\text{s}$ to < 15 $\mu\text{s}$ in an overcrowded pen.
 
-### 2. Коэффициент полезного действия сна ($\eta_{\text{sleep}}$)
-Отношение фактически предотвращённых вычислений к накладным расходам менеджера сна:
+### 2. Sleep Efficiency Ratio ($\eta_{\text{sleep}}$)
+Ratio of actually avoided computation to sleep manager overhead:
 $$\eta_{\text{sleep}} = \frac{T_{\text{saved\_compute}}}{T_{\text{sleep\_check\_overhead}}}$$
-- Если $\eta \le 1.0$, менеджер сна тратит больше тактов процессора на проверку условий, чем экономит (ситуация Phase 7.1 на коровах).
-- Целевой показатель Phase 7.4: $\eta \ge 5.0$.
+- If $\eta \le 1.0$, the sleep manager spends more CPU cycles checking conditions than it saves (the Phase 7.1 situation on cows).
+- Phase 7.4 target: $\eta \ge 5.0$.
 
-### 3. Распределение задержек тика (MSPT Quantiles)
-- **Mean MSPT:** Базовый средний показатель.
-- **P50 (Медиана):** Типичное поведение сервера.
-- **P95 (95-й перцентиль):** Задержка под нагрузкой.
-- **P99 (99-й перцентиль):** Худшие спайки тика (GC-паузы, пересчёт путей).
+### 3. Tick Latency Distribution (MSPT Quantiles)
+- **Mean MSPT:** Baseline average value.
+- **P50 (Median):** Typical server behavior.
+- **P95 (95th percentile):** Latency under load.
+- **P99 (99th percentile):** Worst tick spikes (GC pauses, path recomputation).
 
 ---
 
-## 2. Три эталонных тестовых стенда
+## 2. Three Reference Test Stands
 
-Для объективной проверки каждой из подсистем замеры проводятся на трёх изолированных стендах:
+To objectively evaluate each subsystem, measurements are conducted on three isolated test stands:
 
 ```text
 +---------------------------------------------------------------------------------+
-|                                 ТЕСТОВЫЕ СТЕНДЫ                                 |
+|                                   TEST STANDS                                   |
 +-----------------------------------+---------------------------------------------+
-| Стенд 1: Dense Animal Farm        | 250-500 коров в загоне 16x16                |
-| (Фокус: Physics Sleep & Push)     | Цель: снизить MSPT с 18-22 ms до 6-8 ms    |
+| Stand 1: Dense Animal Farm        | 250-500 cows in a 16x16 pen                 |
+| (Focus: Physics Sleep & Push)     | Goal: cut MSPT from 18-22 ms to 6-8 ms      |
 +-----------------------------------+---------------------------------------------+
-| Стенд 2: Trading Village Hall     | 60-100 жителей со станками и кроватями      |
-| (Фокус: Brain AI & POI Sensors)   | Цель: снизить поиск путей и сэкономить >5ms|
+| Stand 2: Trading Village Hall     | 60-100 villagers with workstations & beds   |
+| (Focus: Brain AI & POI Sensors)   | Goal: cut pathfinding and save >5ms         |
 +-----------------------------------+---------------------------------------------+
-| Стенд 3: Open World Wilderness    | 300 распределённых зомби/скелетов в чанках  |
-| (Фокус: Goal AI & Despawn Guard)  | Цель: стабильный деспавн без утечек памяти  |
+| Stand 3: Open World Wilderness    | 300 distributed zombies/skeletons in chunks |
+| (Focus: Goal AI & Despawn Guard)  | Goal: stable despawning without memory leaks|
 +-----------------------------------+---------------------------------------------+
 ```
 
-### Стенд 1: Загон с животными (250 коров)
-- **Конфигурация:** Куб 16x16, 250 коров на плоском грунте.
-- **Что измеряется:**
-  1. Количество вызовов `pushEntities()` (до и после взаимного демпфирования).
-  2. Частота холостых вызовов `move()` при нулевом векторе движения.
-  3. Процент коров в устойчивом сне (цель: переход от 25% к >90%).
-  4. MSPT Mean и P95.
+### Stand 1: Animal Pen (250 Cows)
+- **Setup:** 16x16 cube, 250 cows on flat ground.
+- **What is measured:**
+  1. Number of `pushEntities()` calls (before and after mutual damping).
+  2. Frequency of idle `move()` calls with a zero movement vector.
+  3. Percentage of cows in sustained sleep (target: move from 25% to >90%).
+  4. MSPT Mean and P95.
 
-### Стенд 2: Деревня жителей (80 жителей)
-- **Конфигурация:** Торговый зал на 80 закрытых боксов со станками (Lecterns) и кроватями.
-- **Что измеряется:**
-  1. Количество вызовов `PoiManager.findAllWithType()` за минуту.
-  2. Доля времени `villagerBrain` во флеймграфе Spark (должна сократиться на 70%+ при отсутствии игроков).
-  3. Сохранение возможности торговли при подходе игрока (задержка открытия UI < 1 тика).
+### Stand 2: Villager Trading Hall (80 Villagers)
+- **Setup:** Trading hall with 80 enclosed stalls containing workstations (Lecterns) and beds.
+- **What is measured:**
+  1. Number of `PoiManager.findAllWithType()` calls per minute.
+  2. Share of `villagerBrain` time in Spark flame graph (must drop by 70%+ when no players are nearby).
+  3. Preserved trading responsiveness when a player approaches (UI open delay < 1 tick).
 
-### Стенд 3: Открытый мир (300 мобов)
-- **Конфигурация:** Суперплоский мир, ночь, 300 зомби/скелетов на расстоянии 35–100 блоков.
-- **Что измеряется:**
-  1. Количество вызовов `Mob.serverAiStep()`.
-  2. Проверка работы `noActionTime`: все зомби обязаны штатно деспавниться при удалении игрока.
-  3. Накладные расходы памяти (Heap allocation rate, MB/sec).
+### Stand 3: Open World (300 Mobs)
+- **Setup:** Superflat world, night, 300 zombies/skeletons at 35–100 blocks distance.
+- **What is measured:**
+  1. Number of `Mob.serverAiStep()` calls.
+  2. `noActionTime` verification: all zombies must despawn normally when the player moves away.
+  3. Memory overhead (Heap allocation rate, MB/sec).
 
 ---
 
-## 3. Протокол снятия профилей Spark & JFR
+## 3. Spark & JFR Profiling Protocol
 
-1. **JIT C2 Warmup:** Ровно **1200 тиков (60 секунд)** под целевой нагрузкой перед началом записи.
+1. **JIT C2 Warmup:** Exactly **1200 ticks (60 seconds)** under target load before starting recording.
 2. **Spark CPU Sampler:**
    ```text
    /spark sampler --timeout 120 --thread *
    ```
-   Длительность замера 120 секунд обеспечивает статистическую достоверность даже для редких методов.
-3. **Замер памяти и GC:**
+   A 120-second measurement window ensures statistical validity even for infrequent methods.
+3. **Memory and GC Measurement:**
    ```text
    /spark health --memory
    /spark gc
    ```
-4. **Сравнение деревьев вызовов:**
-   В онлайн-отчёте Spark анализируются конкретные ветки:
+4. **Call-Tree Comparison:**
+   In the online Spark report, specific call branches are analyzed:
    - `LivingEntity.tick()` -> `aiStep()` -> `serverAiStep()`
    - `LivingEntity.tick()` -> `aiStep()` -> `pushEntities()`
    - `LivingEntity.tick()` -> `aiStep()` -> `travel()`
-   Сравнивается процентное соотношение сэмплов между режимами `OFF`, `Phase 7.1` и `Phase 7.4 Redesign`.
+   Sample percentage shares are compared across `OFF`, `Phase 7.1`, and `Phase 7.4 Redesign` modes.

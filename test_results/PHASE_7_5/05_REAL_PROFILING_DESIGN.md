@@ -1,35 +1,35 @@
-# Аудит 5: Реальный движок профилирования (`KtfProfiler`) и проектирование инструментации Mixin
+# Audit 5: Real Profiling Engine (`KtfProfiler`) and Mixin Instrumentation Design
 
-**Модуль:** `io.github.gdacoff.killthefrizz.profiling.KtfProfiler`  
-**Платформа:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21 / MixinExtras 0.5.5  
-**Режим аудита:** READ-ONLY DESIGN (Без внедрения в код).  
-
----
-
-## 1. Цель и задачи встроенного профилировщика
-
-Для доказательства эффективности мода без теоретических предположений необходим специализированный легковесный инструментальный профилировщик, измеряющий:
-
-1. **Время проверки сна:** $T(\text{IdleChecker.shouldSleep})$ в наносекундах.
-2. **Время реального AI:** $T(\text{Mob.serverAiStep})$ для бодрствующих мобов (включая GoalSelector, Navigation, Brain).
-3. **Время физики столкновений:** $T(\text{LivingEntity.pushEntities})$ (точный замер подозрения на главный боттлнек).
-4. **Количество событий:**
-   - $N_{\text{skipped}}$ (пропущенные вызовы AI);
-   - $N_{\text{executed}}$ (фактически выполненные вызовы AI);
-   - $N_{\text{entities}}$ (суммарно обработанные сущности).
+**Module:** `io.github.gdacoff.killthefrizz.profiling.KtfProfiler`  
+**Platform:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21 / MixinExtras 0.5.5  
+**Audit Mode:** READ-ONLY DESIGN (No code changes).  
 
 ---
 
-## 2. Архитектура класса `KtfProfiler`
+## 1. Purpose and Goals of the Built-in Profiler
 
-Профилировщик реализуется по принципу **нулевых накладных расходов в отключенном состоянии (Zero-Cost When Inactive)**:
+To prove the mod's effectiveness without theoretical guesswork, a specialized lightweight instrumented profiler is needed to measure:
+
+1. **Sleep check duration:** $T(\text{IdleChecker.shouldSleep})$ in nanoseconds.
+2. **Real AI duration:** $T(\text{Mob.serverAiStep})$ for awake mobs (including GoalSelector, Navigation, Brain).
+3. **Collision physics duration:** $T(\text{LivingEntity.pushEntities})$ (precise measurement of the suspected primary bottleneck).
+4. **Event counts:**
+   - $N_{\text{skipped}}$ (skipped AI calls);
+   - $N_{\text{executed}}$ (actually executed AI calls);
+   - $N_{\text{entities}}$ (total entities processed).
+
+---
+
+## 2. `KtfProfiler` Class Architecture
+
+The profiler is designed around the **Zero-Cost When Inactive** principle:
 
 ```java
 public final class KtfProfiler {
-    // Единственный volatile флаг. При false проверка занимает < 0.5 ns благодаря JIT-инлайнингу
+    // Single volatile flag. When false, the check takes < 0.5 ns thanks to JIT inlining
     public static volatile boolean ACTIVE = false;
 
-    // Скользящее окно на 100 тиков (накапливается в Server Thread)
+    // 100-tick sliding window (accumulated on Server Thread)
     private static long idleCheckNanos;
     private static long idleCheckCalls;
 
@@ -41,7 +41,7 @@ public final class KtfProfiler {
 
     private static long skippedAiCalls;
 
-    // Снапшот последних 100 тиков для безопасного чтения командами
+    // Snapshot of the last 100 ticks for thread-safe reading by commands
     public static volatile Snapshot LAST_SNAPSHOT = Snapshot.EMPTY;
 
     public record Snapshot(
@@ -80,18 +80,18 @@ public final class KtfProfiler {
 
     public static void onTickEnd(ServerTickEvent.Post event) {
         if (!ACTIVE) return;
-        // Публикация снапшота каждые 100 тиков
-        // Сброс рабочих аккумуляторов
+        // Publish snapshot every 100 ticks
+        // Reset working accumulators
     }
 }
 ```
 
 ---
 
-## 3. Точки инструментации Mixin (Корректность при `ci.cancel()`)
+## 3. Mixin Instrumentation Points (Correctness under `ci.cancel()`)
 
-### А. Инструментация `IdleChecker.shouldSleep()`
-В [`MobMixin.java`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/mixin/MobMixin.java#L27-L35):
+### A. Instrumenting `IdleChecker.shouldSleep()`
+In [`MobMixin.java`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/mixin/MobMixin.java#L27-L35):
 ```java
 @Inject(method = "serverAiStep", at = @At("HEAD"), cancellable = true)
 private void ktf$onServerAiStep(CallbackInfo ci) {
@@ -107,35 +107,35 @@ private void ktf$onServerAiStep(CallbackInfo ci) {
     if (sleep) {
         mob.setNoActionTime(mob.getNoActionTime() + 1);
         KtfProfiler.recordSkippedAi();
-        ci.cancel(); // Завершает метод HEAD, последующий код serverAiStep() НЕ выполняется
+        ci.cancel(); // Exits HEAD method, subsequent serverAiStep() code does NOT run
     }
 }
 ```
 
-### Б. Инструментация реально выполненного `serverAiStep()`
+### B. Instrumenting Actually Executed `serverAiStep()`
 > [!IMPORTANT]
-> **Поведение Mixin при `ci.cancel()`:** Если в методе на `HEAD` вызывается `ci.cancel()`, метод возвращает управление вызывающему коду **немедленно**. Любые инъекции на `@At("RETURN")` в том же самом методе **НЕ ВЫЗЫВАЮТСЯ**!  
-> Это даёт идеальное естественное разделение: замер времени на `HEAD` (после точки отмены) и `RETURN` зафиксирует **ТОЛЬКО РЕАЛЬНО ВЫПОЛНЕННЫЕ ВЫЗОВЫ**!
+> **Mixin behavior on `ci.cancel()`:** If `ci.cancel()` is called in a `HEAD` injection, the method returns control to the caller **immediately**. Any `@At("RETURN")` injections in the same method are **NOT CALLED**!  
+> This provides an ideal natural separation: measuring time at `HEAD` (after the cancellation point) and `RETURN` captures **ONLY ACTUALLY EXECUTED CALLS**!
 
 ```java
 @Inject(method = "serverAiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Mob;customServerAiStep()V", shift = At.Shift.BEFORE))
 private void ktf$beforeRealAi(CallbackInfo ci) {
     if (KtfProfiler.ACTIVE) {
-        // Запоминаем время старта исполнения реального AI в ThreadLocal или поле сущности
+        // Store real AI execution start timestamp in a ThreadLocal or entity field
     }
 }
 
 @Inject(method = "serverAiStep", at = @At("RETURN"))
 private void ktf$afterRealAi(CallbackInfo ci) {
     if (KtfProfiler.ACTIVE) {
-        // Фиксируем System.nanoTime() - start
-        // Этот код выполнится ТОЛЬКО если ci.cancel() НЕ был вызван!
+        // Record System.nanoTime() - start
+        // This code executes ONLY if ci.cancel() was NOT called!
     }
 }
 ```
 
-### В. Инструментация `LivingEntity.pushEntities()`
-В новом `LivingEntityMixin`:
+### C. Instrumenting `LivingEntity.pushEntities()`
+In a new `LivingEntityMixin`:
 ```java
 @Inject(method = "pushEntities", at = @At("HEAD"))
 private void ktf$pushStart(CallbackInfo ci) {
@@ -154,16 +154,15 @@ private void ktf$pushEnd(CallbackInfo ci) {
 
 ---
 
-## 4. Защита от искажений измерений (Measurement Integrity)
+## 4. Measurement Integrity Safeguards
 
-1. **Исключение времени простоя:** `System.nanoTime()` замеряется точечно вокруг целевых методов внутри одного тика, исключая время ожидания потока между тиками (`Thread.sleep()`).
-2. **Защита от рекурсии:** Все три метода (`shouldSleep`, `serverAiStep`, `pushEntities`) являются линейными и никогда не вызывают сами себя рекурсивно.
-3. **Оверхед самого `System.nanoTime()`:**
-   - На современных CPU вызов `System.nanoTime()` (инструкция `RDTSC` / `vDSO`) занимает **~15–20 наносекунд**.
-   - Чтобы оверхед замеров не превышал 1% от времени тика сервера, в `KtfProfiler` вводится сэмплирование: замер каждого 4-го или 8-го моба (`(mob.getId() & 3) == 0`).
-4. **Интерактивный отчёт в игре:**
-   Команда `/killthefrizz profile start [ticks]` и `/killthefrizz profile stop`:
-   Выводит в чат и консоль точную инструментальную таблицу:
+1. **Excluding idle time:** `System.nanoTime()` is measured tightly around target methods within a single tick, excluding inter-tick thread sleep (`Thread.sleep()`).
+2. **Recursion protection:** All three methods (`shouldSleep`, `serverAiStep`, `pushEntities`) are linear and never call themselves recursively.
+3. **Overhead of `System.nanoTime()` itself:**
+   - On modern CPUs, calling `System.nanoTime()` (`RDTSC` / `vDSO` instruction) takes **~15–20 nanoseconds**.
+   - To keep measurement overhead below 1% of server tick time, `KtfProfiler` uses sampling: measuring every 4th or 8th mob (`(mob.getId() & 3) == 0`).
+4. **In-game interactive report:**
+   The `/killthefrizz profile start [ticks]` and `/killthefrizz profile stop` commands output an exact instrumented table to chat and console:
    ```text
    KillTheFrizz Profiler Results (last 100 ticks):
      IdleChecker.shouldSleep:  1.8 µs/entity (Total: 0.45 ms/tick)
@@ -172,4 +171,4 @@ private void ktf$pushEnd(CallbackInfo ci) {
      AI Calls: 68 skipped / 182 executed
      Net Savings: +0.07 ms/tick
    ```
-   Это даст исчерпывающий, математически доказанный ответ без спекуляций.
+   This provides a definitive, mathematically proven answer without speculation.

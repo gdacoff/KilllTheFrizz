@@ -1,82 +1,82 @@
-# Фаза 7.9.7.5 — Протокол контролируемого бенчмарка и план выполнения
+# Phase 7.9.7.5 — Controlled Benchmark Protocol & Execution Plan
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Цель:** Статистическая валидация усиленного `VillagerBrainThrottler` (OFF против SAFE)  
-**Статус:** АКТИВНОЕ ВЫПОЛНЕНИЕ  
+**Target:** Statistical validation of hardened `VillagerBrainThrottler` (OFF vs SAFE)  
+**Status:** ACTIVE EXECUTION
 
 ---
 
-## 1. Цель и научная гипотеза
+## 1. Objective & Scientific Hypotheses
 
-Цель Фазы 7.9.7.5 — провести статистически контролируемый воспроизводимый бенчмарк, сравнивающий ванильную неограниченную обработку Brain (**OFF**) с усиленным выполнением пресета **SAFE** (`villagerStallInterval = 4`, `villagerBedInterval = 10` с временной компенсацией).
+The objective of Phase 7.9.7.5 is to execute a statistically controlled, reproducible benchmark comparing vanilla unthrottled Brain execution (**OFF**) against hardened **SAFE** preset execution (`villagerStallInterval = 4`, `villagerBedInterval = 10` with time compensation).
 
-### Ключевые гипотезы:
-1. **Сокращение числа вызовов ($H_1$):** Неподвижные жители в стойлах продемонстрируют точное сокращение вызовов `Brain.tick` примерно на $\approx 75\%$ (с 20 Гц до 5 Гц), при этом оставшиеся 25% будут выполняться в ступенчато выровненной фазе.
-2. **Сокращение времени выполнения Brain ($H_2$):** Измеренное суммарное время обработки Brain уменьшится на $\approx 25–40\%$ за счёт остаточной работы, выполняемой во время активных тиков.
-3. **Сокращение MSPT сервера ($H_3$):** Медианный MSPT сервера измеримо снизится в нагрузках с высокой плотностью жителей (Сценарии 1, 2 и 5).
-4. **Нейтральность накладных расходов контроля ($H_4$):** В чисто животноводческих нагрузках (Сценарий 4, контроль) VillagerBrainThrottler не вносит измеримых накладных расходов MSPT или CPU.
+### Key Hypotheses:
+1. **Call Count Reduction ($H_1$):** Stationary villagers in stalls will exhibit an exact reduction in `Brain.tick` calls of approximately $\approx 75\%$ (from 20 Hz to 5 Hz), with the remaining 25% executing in staggered modulo-aligned phases.
+2. **Brain Execution Time Reduction ($H_2$):** Measured cumulative Brain processing time will decrease by $\approx 25–40\%$ due to residual work performed on active ticks.
+3. **Server MSPT Reduction ($H_3$):** Median server MSPT will measurably drop in villager-dense workloads (Scenarios 1, 2, and 5).
+4. **Control Overhead Neutrality ($H_4$):** In pure livestock workloads (Scenario 4, Control), `VillagerBrainThrottler` introduces no measurable MSPT or CPU overhead.
 
 ---
 
-## 2. Экспериментальный стенд и контролируемая среда
+## 2. Experimental Testbed & Controlled Environment
 
-Для предотвращения искажения результатов вследствие шума среды, теплового троттлинга и артефактов сборки мусора все тесты строго соблюдают следующие условия контроля:
+To prevent result distortion from environmental noise, thermal throttling, and GC artifacts, all tests strictly enforce the following controls:
 
-| Фактор | Фиксированное значение | Обоснование |
+| Factor | Fixed Value | Rationale |
 |---|---|---|
-| **Среда выполнения JVM** | OpenJDK 64-Bit Server VM Temurin-21.0.6+7 | Официальная сборка Java 21, поддерживаемая NeoForge |
-| **Выделение кучи** | `-Xms4G -Xmx4G -XX:+UseG1GC` | Фиксированные минимум и максимум кучи предотвращают паузы из-за изменения размера кучи |
-| **Сохранение мира** | `world_benchmark` (изолированный плоский мир) | Устраняет генерацию рельефа и обновления блоков |
-| **Игровые правила** | `doDaylightCycle false`, `doWeatherCycle false` | Замораживает изменения освещения среды и погоды |
-| **Фаза тика сервера** | Полдень (`time set 2000`) | Стандартное состояние активности рабочего дня деревни |
-| **Прогрев JVM** | 8.0 секунд на повторение | Позволяет компилятору HotSpot C2 стабилизировать горячие пути |
-| **Окно измерений** | 150 записанных игровых тиков (7.5 секунды) | Высокоразрешающая выборка длительности тиков через Spark и KtfProfiler |
+| **JVM Runtime** | OpenJDK 64-Bit Server VM Temurin-21.0.6+7 | Official Java 21 build supported by NeoForge |
+| **Heap Allocation** | `-Xms4G -Xmx4G -XX:+UseG1GC` | Fixed min/max heap prevents heap-resizing pauses |
+| **World Save** | `world_benchmark` (isolated flat world) | Eliminates terrain generation and block updates |
+| **Gamerules** | `doDaylightCycle false`, `doWeatherCycle false` | Freezes environmental lighting and weather changes |
+| **Server Tick Phase** | Midday (`time set 2000`) | Standard village workday activity state |
+| **JVM Warmup** | 8.0 seconds per replicate | Allows HotSpot C2 compiler to stabilize hot paths |
+| **Measurement Window** | 150 recorded game ticks (7.5 seconds) | High-resolution tick duration sampling via Spark and KtfProfiler |
 
 ---
 
-## 3. Матрица сценариев бенчмарка
+## 3. Benchmark Scenario Matrix
 
-Тесты выполняются на 5 различных топологиях сущностей:
+Tests execute across 5 distinct entity topologies:
 
-1. **Сценарий 1 (`Scenario_1_Stall_40`): 40 неподвижных жителей в стойлах**
-   - 40 взрослых оружейников в индивидуальных загонах 1x1.
-   - Базовый тест для троттлинга неподвижных жителей в стойлах.
-2. **Сценарий 2 (`Scenario_2_Mixed_200`): Смешанная популяция (40 жителей + 160 пассивных животных)**
-   - 40 жителей + 40 коров + 40 овец + 40 свиней + 40 кур.
-   - Оценивает взаимодействие нескольких систем между `VillagerBrainThrottler` и `SleepingEntities`.
-3. **Сценарий 3 (`Scenario_3_Active_40`): 40 активных бродячих жителей**
-   - 40 взрослых жителей, свободно перемещающихся по открытой местности.
-   - Оценивает динамический обход быстрого пути на основе скорости.
-4. **Сценарий 4 (`Scenario_4_Control_160`): Контроль 160 пассивных животных**
-   - 40 коров + 40 овец + 40 свиней + 40 кур (0 жителей).
-   - Подтверждает, что хуки троттлинга жителей не вносят накладных расходов при отсутствии жителей.
-5. **Сценарий 5 (`Scenario_5_Village_Workload`): 40 жителей с рабочими местами**
-   - 40 взрослых библиотекарей в паре с 40 кафедрами.
-   - Имитирует активные торговые залы производства и экономику деревни.
-
----
-
-## 4. Протокол чередующихся повторений
-
-Для устранения дрейфа, коррелированного со временем (например, накопительной фрагментации кучи, фоновой активности ОС):
-- **Повторение 1:** OFF $\to$ SAFE
-- **Повторение 2:** SAFE $\to$ OFF
-- **Повторение 3:** OFF $\to$ SAFE
-
-Между каждым прогоном:
-- Все сущности, кроме игрока, удаляются (`kill @e[type=!minecraft:player]`).
-- Игрок телепортируется в начало координат `(0, 63, 0)`.
-- JVM прогревается в течение 8 секунд перед активацией профилировщика.
+1. **Scenario 1 (`Scenario_1_Stall_40`): 40 Stationary Villagers in Stalls**
+   - 40 adult armorers in individual 1x1 pens.
+   - Baseline test for stationary stall throttling.
+2. **Scenario 2 (`Scenario_2_Mixed_200`): Mixed Population (40 Villagers + 160 Passive Animals)**
+   - 40 villagers + 40 cows + 40 sheep + 40 pigs + 40 chickens.
+   - Evaluates multi-system interaction between `VillagerBrainThrottler` and `SleepingEntities`.
+3. **Scenario 3 (`Scenario_3_Active_40`): 40 Active Wandering Villagers**
+   - 40 adult villagers roaming freely across open terrain.
+   - Evaluates dynamic velocity-based fast-path bypass.
+4. **Scenario 4 (`Scenario_4_Control_160`): Control of 160 Passive Animals**
+   - 40 cows + 40 sheep + 40 pigs + 40 chickens (0 villagers).
+   - Confirms villager throttling hooks add zero overhead when no villagers are present.
+5. **Scenario 5 (`Scenario_5_Village_Workload`): 40 Villagers with Workstations**
+   - 40 adult librarians paired with 40 lecterns.
+   - Simulates active production trading halls and village economies.
 
 ---
 
-## 5. Статистическая методология
+## 4. Alternating Replicate Protocol
 
-Для каждого сценария и конфигурации:
-- Выборочное среднее ($\bar{x}$) и выборочное стандартное отклонение ($s$).
-- Медиана и 95-й процентиль ($P_{95}$) MSPT.
-- Двухвыборочный $t$-тест Уэлча (двусторонний, с неравными дисперсиями):
+To eliminate time-correlated drift (e.g., cumulative heap fragmentation, OS background activity):
+- **Replicate 1:** OFF $\to$ SAFE
+- **Replicate 2:** SAFE $\to$ OFF
+- **Replicate 3:** OFF $\to$ SAFE
+
+Between every run:
+- All non-player entities are cleared (`kill @e[type=!minecraft:player]`).
+- Player is teleported to origin `(0, 63, 0)`.
+- JVM warms up for 8 seconds prior to activating the profiler.
+
+---
+
+## 5. Statistical Methodology
+
+For each scenario and configuration:
+- Sample mean ($\bar{x}$) and sample standard deviation ($s$).
+- Median and 95th percentile ($P_{95}$) MSPT.
+- Two-sample Welch's $t$-test (two-tailed, unequal variances):
   $$t = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}}}$$
-- Процентное изменение:
+- Percentage change:
   $$\Delta\% = \frac{\bar{x}_{\text{SAFE}} - \bar{x}_{\text{OFF}}}{\bar{x}_{\text{OFF}}} \times 100\%$$

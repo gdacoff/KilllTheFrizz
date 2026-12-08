@@ -1,135 +1,135 @@
-# Фаза 7.9.6.5 — Контракты корректности поведения жителей (Villager Gameplay Contracts)
+# Phase 7.9.6.5 — Villager Gameplay Correctness Contracts
 
-**Проект:** KilllTheFrizz  
-**Платформа:** Minecraft 1.21.1 | NeoForge 21.1.265 | Java 21  
-**Ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-03  
-**Статус:** ЗАВЕРШЕНО (Deliverable Subphase 7.9.6.5)
-
----
-
-## 1. Принцип честного инжиниринга
-
-Цель оптимизации — не заявлять о «100% неразличимой ванильности» при намеренном изменении частоты тиков, а гарантировать сохранение всех жизненно важных геймплейных механик выживания и установить **строго ограниченные допуски по задержке** (`bounded latency`) для второстепенных фоновых процессов.
+**Project:** KilllTheFrizz  
+**Platform:** Minecraft 1.21.1 | NeoForge 21.1.265 | Java 21  
+**Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-03  
+**Status:** COMPLETED (Deliverable Subphase 7.9.6.5)
 
 ---
-## 2. Матрица 17 контрактов корректности
 
-### Контракт 1: Открытие интерфейса торговли (Trading UI Responsiveness)
-- **Ванильное поведение:** Игрок кликает ПКМ; на сервер отправляется пакет открытия меню; житель поворачивается к игроку, открывает GUI.
-- **Оптимизированное поведение:** `isTrading()` переводит жителя на частоту 20 Hz немедленно (0 тиков задержки).
-- **Максимальная задержка:** 0 тиков (0.0 мс).
-- **Критерий успеха:** GUI торговли открывается мгновенно, список товаров и скидки актуальны.
-- **Критерий сбоя:** Задержка открытия окна, пустой список предложений или невозможность клика по предметам.
+## 1. Honest Engineering Principle
 
-### Контракт 2: Завершение сделки и опыт (Trade Completion & Merchant State)
-- **Ванильное поведение:** Сделка завершается, обновляется опыт `villagerXp`, декрементируется запас товара, запускается таймер `updateMerchantTimer = 40`.
-- **Оптимизированное поведение:** Логика живет вне `Brain.tick()` в `Villager.customServerAiStep()`. Работает каждый серверный тик на 20 Hz.
-- **Максимальная задержка:** 0 тиков.
-- **Критерий успеха:** Житель получает опыт, по достижении порога повышает уровень (с анимацией частиц и регенерацией).
-- **Критерий сбоя:** Зависание повышения профессии, отсутствие частиц радости.
+The goal of optimization is not to claim "100% indistinguishable vanilla behavior" while deliberately altering tick frequency, but to guarantee preservation of all vital survival gameplay mechanics and establish **strictly bounded latency** tolerances for secondary background processes.
 
-### Контракт 3: Пополнение запасов (Trade Restocking)
-- **Ванильное поведение:** Во время фазы работы (`Activity.WORK`) житель подходит к рабочему блоку. Если `shouldRestock() == true`, поведение `WorkAtPoi` раз в 300 тиков (15 сек) вызывает `restock()`.
-- **Оптимизированное поведение:** В рабочее время при приближении к блоку профессии вызов `Brain.tick()` происходит с частотой 5 Hz (раз в 4 тика = 200 мс). В пределах 1.73 блоков выполняется `WorkAtPoi.useWorkstation()`.
-- **Максимальная задержка:** Не более 4 тиков (0.2 сек) относительно 15-секундного ванильного кулдауна.
-- **Критерий успеха:** Житель пополняет запасы до 2 раз за рабочий день.
-- **Критерий сбоя:** Товары остаются заблокированными крестом по окончании рабочего дня.
+---
+## 2. 17-Contract Correctness Matrix
 
-### Контракт 4: Обнаружение угроз (Threat Detection)
-- **Ванильное поведение:** `VillagerHostilesSensor` опрашивает радиус 16 блоков раз в 20 тиков (`scanRate = 20`).
-- **Оптимизированное поведение:** При нахождении врага в радиусе видимости житель переходит в `Activity.PANIC` или просыпается на 20 Hz.
-- **Максимальная задержка:** 20 тиков в покое (принудительный опрос врагов) или 0 тиков при первом же получении урона.
-- **Критерий успеха:** Житель замечает приближение зомби и начинает убегать.
-- **Критерий сбоя:** Зомби подходит вплотную и наносит удары, пока житель стоит неподвижно.
+### Contract 1: Trading UI Responsiveness
+- **Vanilla Behavior:** Player right-clicks; a menu-open packet is sent to the server; the villager turns toward the player and opens the GUI.
+- **Optimized Behavior:** `isTrading()` switches the villager to 20 Hz immediately (0 ticks delay).
+- **Maximum Latency:** 0 ticks (0.0 ms).
+- **Pass Criterion:** Trading GUI opens instantaneously; offer list and discounts are up to date.
+- **Fail Criterion:** Delayed window opening, empty offer list, or inability to click trade slots.
 
-### Контракт 5: Активация паники (Panic Behavior Activation)
-- **Ванильное поведение:** Запись в память `NEAREST_HOSTILE` переключает активный режим в `Activity.PANIC`. Житель бежит со скоростью 0.6F.
-- **Оптимизированное поведение:** Условие `brain.isActive(Activity.PANIC)` принудительно включает 20 Hz тикрейт. Навигация и контроллеры движения работают на полной скорости.
-- **Максимальная задержка:** 0 тиков после перехода в панику.
-- **Критерий успеха:** Спринт, вопли, поиск укрытия или звон в колокол.
-- **Критерий сбоя:** Замедленное перемещение в панике или остановка на пути бегства.
+### Contract 2: Trade Completion & Merchant State
+- **Vanilla Behavior:** Trade completes, `villagerXp` updates, trade uses decrement, and `updateMerchantTimer = 40` starts.
+- **Optimized Behavior:** Logic lives outside `Brain.tick()` in `Villager.customServerAiStep()`. Executes every server tick at 20 Hz.
+- **Maximum Latency:** 0 ticks.
+- **Pass Criterion:** Villager gains XP and levels up upon reaching thresholds (with particle animation and regeneration).
+- **Fail Criterion:** Stalled career level-up or missing celebration particles.
 
-### Контракт 6: Взаимодействие с железным големом (Golem Sensing & Spawning)
-- **Ванильное поведение:** Жители паникуют или делятся сплетнями у колокола (`MEET`), что аккумулирует счетчик спавна големов в радиусе 16 блоков.
-- **Оптимизированное поведение:** Сплетни в `Meet` происходят с интервалом 4 тика (200 мс); панический спавн голема срабатывает на 20 Hz.
-- **Максимальная задержка:** Менее 4 тиков.
-- **Критерий успеха:** Железный голем корректно спавнится в деревне/ферме железа.
-- **Критерий сбоя:** Големы перестают появляться на фермах железа.
+### Contract 3: Trade Restocking
+- **Vanilla Behavior:** During `Activity.WORK`, the villager approaches its workstation. If `shouldRestock() == true`, `WorkAtPoi` calls `restock()` once every 300 ticks (15 sec).
+- **Optimized Behavior:** During work hours near the workstation, `Brain.tick()` runs at 5 Hz (every 4 ticks = 200 ms). Within 1.73 blocks, `WorkAtPoi.useWorkstation()` executes.
+- **Maximum Latency:** At most 4 ticks (0.2 sec) relative to the 15-second vanilla cooldown.
+- **Pass Criterion:** Villager restocks offers up to 2 times per workday.
+- **Fail Criterion:** Offers remain crossed out at the end of the workday.
 
-### Контракт 7: Переходы расписания дня и ночи (Schedule Transitions)
-- **Ванильное поведение:** `UpdateActivityFromSchedule` проверяет смену расписания с кулдауном в 20 тиков.
-- **Оптимизированное поведение:** Опрос расписания происходит с частотой стационарного троттлинга (раз в 4–10 тиков).
-- **Максимальная задержка:** Не более 10 тиков (0.5 сек) от ванильного времени смены фазы дня.
-- **Критерий успеха:** Жители меняют деятельность при наступлении утра (рассвет), работы, встречи и сна.
-- **Критерий сбоя:** Житель остается стоять у кровати днем или на работе ночью.
+### Contract 4: Threat Detection
+- **Vanilla Behavior:** `VillagerHostilesSensor` polls a 16-block radius once every 20 ticks (`scanRate = 20`).
+- **Optimized Behavior:** When a hostile is within line of sight, the villager transitions to `Activity.PANIC` or wakes to 20 Hz.
+- **Maximum Latency:** 20 ticks at rest (forced hostile poll) or 0 ticks on the first hit taken.
+- **Pass Criterion:** Villager notices an approaching zombie and starts fleeing.
+- **Fail Criterion:** Zombie walks right up and lands hits while the villager stands motionless.
 
-### Контракт 8: Поиск и привязка рабочего места (Workstation POI Acquisition)
-- **Ванильное поведение:** Житель без профессии сканирует доступные `PoiTypes` и занимает свободный блок, получая профессию.
-- **Оптимизированное поведение:** Для безработных жителей (`profession == NONE`) троттлинг отключен (строго 20 Hz).
-- **Максимальная задержка:** 0 тиков.
-- **Критерий успеха:** Житель моментально подбирает свободную кафедру/компостер.
-- **Критерий сбоя:** Безработный житель не реагирует на поставленный блок профессии.
+### Contract 5: Panic Behavior Activation
+- **Vanilla Behavior:** Writing `NEAREST_HOSTILE` memory switches the active mode to `Activity.PANIC`. The villager flees at 0.6F speed.
+- **Optimized Behavior:** `brain.isActive(Activity.PANIC)` forces 20 Hz tick rate. Navigation and movement controls operate at full speed.
+- **Maximum Latency:** 0 ticks after entering panic.
+- **Pass Criterion:** Sprinting, panic sounds, seeking shelter, or ringing the bell.
+- **Fail Criterion:** Slowed movement during panic or stalling mid-flee.
 
-### Контракт 9: Занятие кровати (Bed POI Claiming)
-- **Ванильное поведение:** Вечером житель ищет кровать в радиусе и записывает её в `MemoryModuleType.HOME`.
-- **Оптимизированное поведение:** При поиске пути к кровати навигация активна (`!getNavigation().isDone()`), работает на 20 Hz.
-- **Максимальная задержка:** 0 тиков во время движения.
-- **Критерий успеха:** Житель находит кровать и ложится в неё.
-- **Критерий сбоя:** Житель спит на полу или бродит кругами.
+### Contract 6: Golem Sensing & Spawning
+- **Vanilla Behavior:** Villagers panic or share gossip near the bell (`MEET`), accumulating the golem spawn counter within a 16-block radius.
+- **Optimized Behavior:** Gossip during `Meet` executes at 4-tick intervals (200 ms); panic-triggered golem spawning runs at 20 Hz.
+- **Maximum Latency:** Under 4 ticks.
+- **Pass Criterion:** Iron golem spawns properly in villages/iron farms.
+- **Fail Criterion:** Golems stop spawning in iron farms.
 
-### Контракт 10: Укладывание в кровать и пробуждение (Bed Sleep State)
-- **Ванильное поведение:** Оказавшись на кровати, житель переходит в `entity.isSleeping() == true` и лежит неподвижно. Утром встает.
-- **Оптимизированное поведение:** Сон троттлится до 2 Hz (раз в 10 тиков) строго по `entity.isSleeping()`. На рассвете `UpdateActivityFromSchedule` переключает активность и житель встает.
-- **Максимальная задержка:** 10 тиков (0.5 сек) на подъем с кровати на рассвете.
-- **Критерий успеха:** Житель лежит в кровати, сохраняет анимацию сна, утром корректно встает.
-- **Критерий сбоя:** Зависание в кровати после наступления утра.
+### Contract 7: Day/Night Schedule Transitions
+- **Vanilla Behavior:** `UpdateActivityFromSchedule` checks for schedule transitions with a 20-tick cooldown.
+- **Optimized Behavior:** Schedule polling executes at the stationary throttling rate (every 4–10 ticks).
+- **Maximum Latency:** At most 10 ticks (0.5 sec) past vanilla day-phase transition time.
+- **Pass Criterion:** Villagers switch activities at dawn, work, meet, and sleep phases.
+- **Fail Criterion:** Villager stays standing by its bed during the day or at work at night.
 
-### Контракт 11: Получение урона и отбрасывание (Damage & Knockback)
-- **Ванильное поведение:** Удар игрока, кактуса или моба устанавливает `hurtTime = 10` и вектор отдачи.
-- **Оптимизированное поведение:** Флаг `hurtTime > 0 || isOnFire()` мгновенно форсирует 20 Hz.
-- **Максимальная задержка:** 0 тиков (мгновенно).
-- **Критерий успеха:** Плавное отбрасывание, покраснение, звук боли, бегство.
-- **Критерий сбоя:** Задержка реакции на удар или игнорирование отбрасывания.
+### Contract 8: Workstation POI Acquisition
+- **Vanilla Behavior:** An unemployed villager scans available `PoiTypes` and claims a free block, acquiring a profession.
+- **Optimized Behavior:** For unemployed villagers (`profession == NONE`), throttling is disabled (strictly 20 Hz).
+- **Maximum Latency:** 0 ticks.
+- **Pass Criterion:** Villager immediately claims a placed lectern/composter.
+- **Fail Criterion:** Unemployed villager ignores a newly placed workstation block.
 
-### Контракт 12: Непрерывность навигации (Navigation Continuity)
-- **Ванильное поведение:** `PathNavigation.tick()` ведет моба по узлам пути каждый тик.
-- **Оптимизированное поведение:** Пока `!getNavigation().isDone()`, житель тикает на 20 Hz.
-- **Максимальная задержка:** 0 тиков.
-- **Критерий успеха:** Плавная походка без рывков и дерганий анимации.
-- **Критерий сбоя:** Дерганые шаги, застревание на ступеньках или в дверях.
+### Contract 9: Bed POI Claiming
+- **Vanilla Behavior:** In the evening, the villager searches for a bed in range and stores it in `MemoryModuleType.HOME`.
+- **Optimized Behavior:** While pathfinding to a bed, navigation is active (`!getNavigation().isDone()`), running at 20 Hz.
+- **Maximum Latency:** 0 ticks while moving.
+- **Pass Criterion:** Villager locates a bed and lies down in it.
+- **Fail Criterion:** Villager sleeps on the floor or wanders in circles.
 
-### Контракт 13: Освобождение рабочего места при разрушении блока (POI Release)
-- **Ванильное поведение:** Игрок ломает верстак жителя; житель через сенсор обнаруживает пропажу и теряет профессию (если не торговал).
-- **Оптимизированное поведение:** Проверка валидности POI срабатывает в интервале троттлинга стационарного жителя.
-- **Максимальная задержка:** До 4 тиков (0.2 сек).
-- **Критерий успеха:** При разрушении блока житель теряет профессию.
-- **Критерий сбоя:** Житель остается привязан к воздуху на месте сломанного блока.
+### Contract 10: Bed Sleep State & Waking
+- **Vanilla Behavior:** Upon reaching the bed, the villager sets `entity.isSleeping() == true` and lies still. Wakes in the morning.
+- **Optimized Behavior:** Sleep is throttled to 2 Hz (every 10 ticks) strictly via `entity.isSleeping()`. At dawn, `UpdateActivityFromSchedule` switches activity and the villager stands up.
+- **Maximum Latency:** 10 ticks (0.5 sec) to get out of bed at dawn.
+- **Pass Criterion:** Villager lies in bed, maintains sleep animation, and wakes cleanly in the morning.
+- **Fail Criterion:** Stuck in bed after morning arrives.
 
-### Контракт 14: Реакция на рейд (Raid Bells & Celebrations)
-- **Ванильное поведение:** При рейде жители бегут к колоколу и прячутся в домах (`Activity.RAID` / `HIDE`). После победы запускают фейерверки (`CelebrateVillagersSurvivedRaid`).
-- **Оптимизированное поведение:** Режимы рейда (`Activity.RAID`, `PANIC`, `HIDE`) вызывают активную навигацию и работают на 20 Hz.
-- **Максимальная задержка:** 0 тиков при активном рейде.
-- **Критерий успеха:** Звон в колокол, укрытие в домах, празднование победы.
-- **Критерий сбоя:** Безразличие к рейду, прогулки под стрелами разбойников.
+### Contract 11: Damage & Knockback
+- **Vanilla Behavior:** A hit from a player, cactus, or mob sets `hurtTime = 10` and applies knockback velocity.
+- **Optimized Behavior:** `hurtTime > 0 || isOnFire()` immediately forces 20 Hz.
+- **Maximum Latency:** 0 ticks (instant).
+- **Pass Criterion:** Smooth knockback, red damage flash, hurt sound, and fleeing.
+- **Fail Criterion:** Delayed hit reaction or ignored knockback.
 
-### Контракт 15: Сплетни и репутация (Gossip & Popularity System)
-- **Ванильное поведение:** Во время встречи (`Activity.MEET`) жители обмениваются сплетнями о торговле, големах и ударах игрока.
-- **Оптимизированное поведение:** Поведение `TradeWithVillager` и передача сплетен выполняются на частоте 5 Hz (раз в 200 мс).
-- **Максимальная задержка:** До 4 тиков в рамках многосекундной фазы встречи.
-- **Критерий успеха:** Скидки за спасение зомби-жителя и наценки за удары корректно распространяются.
-- **Критерий сбоя:** Потеря скидок или вечный нейтралитет големов к агрессору.
+### Contract 12: Navigation Continuity
+- **Vanilla Behavior:** `PathNavigation.tick()` advances the mob along path nodes every tick.
+- **Optimized Behavior:** While `!getNavigation().isDone()`, the villager ticks at 20 Hz.
+- **Maximum Latency:** 0 ticks.
+- **Pass Criterion:** Smooth walking without stuttering or animation jitter.
+- **Fail Criterion:** Choppy steps, getting stuck on stairs or in doorways.
 
-### Контракт 16: Сохранение и перезагрузка мира (Persistence & Clean State)
-- **Ванильное поведение:** Состояние памяти и профессии сериализуется в NBT чанка.
-- **Оптимизированное поведение:** Все поля троттлера транзиентны, вычисляются на лету по свойствам сущности и не сохраняются в NBT.
-- **Максимальная задержка:** 0 тиков.
-- **Критерий успеха:** После перезагрузки сервера жители восстанавливают свои профессии, уровни и товары.
-- **Критерий сбоя:** Испорченные NBT, краши при загрузке чанка.
+### Contract 13: Workstation POI Release on Block Break
+- **Vanilla Behavior:** Player breaks the villager's workstation; the villager detects the missing block via sensor and loses its profession (if never traded).
+- **Optimized Behavior:** POI validity checks run within the stationary villager throttling interval.
+- **Maximum Latency:** Up to 4 ticks (0.2 sec).
+- **Pass Criterion:** Breaking the block causes the villager to lose its profession.
+- **Fail Criterion:** Villager remains bound to air where the broken block stood.
 
-### Контракт 17: Зомбификация и исцеление (Zombie Villager Conversion & Curing)
-- **Ванильное поведение:** Смертельный удар зомби превращает жителя в `ZombieVillager` с сохранением профессии. Зелье слабости + золотое яблоко исцеляют обратно со скидками.
-- **Оптимизированное поведение:** При получении смертельного урона житель находится на 20 Hz. Конверсия происходит нативно.
-- **Максимальная задержка:** 0 тиков.
-- **Критерий успеха:** Полный цикл зомбификации и лечения работает без сбоев.
-- **Критерий сбоя:** Исчезновение жителя вместо зомбификации или зависание при лечении.
+### Contract 14: Raid Bells & Celebrations
+- **Vanilla Behavior:** During a raid, villagers run to the bell and hide in houses (`Activity.RAID` / `HIDE`). After victory, they launch fireworks (`CelebrateVillagersSurvivedRaid`).
+- **Optimized Behavior:** Raid modes (`Activity.RAID`, `PANIC`, `HIDE`) trigger active navigation and run at 20 Hz.
+- **Maximum Latency:** 0 ticks during an active raid.
+- **Pass Criterion:** Bell ringing, sheltering indoors, and victory celebration.
+- **Fail Criterion:** Indifference to raid or strolling under pillager arrows.
+
+### Contract 15: Gossip & Popularity System
+- **Vanilla Behavior:** During `Activity.MEET`, villagers exchange gossip regarding trades, golems, and player attacks.
+- **Optimized Behavior:** `TradeWithVillager` behavior and gossip sharing execute at 5 Hz (every 200 ms).
+- **Maximum Latency:** Up to 4 ticks within the multi-second meet phase.
+- **Pass Criterion:** Zombie villager curing discounts and attack penalties propagate correctly.
+- **Fail Criterion:** Lost discounts or permanent golem neutrality toward an aggressor.
+
+### Contract 16: Persistence & Clean State on Reload
+- **Vanilla Behavior:** Memory and profession state are serialized into chunk NBT.
+- **Optimized Behavior:** All throttler fields are transient, computed on the fly from entity properties, and never saved to NBT.
+- **Maximum Latency:** 0 ticks.
+- **Pass Criterion:** After server restart, villagers restore professions, levels, and trades cleanly.
+- **Fail Criterion:** Corrupted NBT or crashes on chunk load.
+
+### Contract 17: Zombie Villager Conversion & Curing
+- **Vanilla Behavior:** A fatal zombie hit converts the villager into a `ZombieVillager`, preserving profession. Weakness potion + golden apple cures it back with discounts.
+- **Optimized Behavior:** Upon taking fatal damage, the villager is running at 20 Hz. Conversion proceeds natively.
+- **Maximum Latency:** 0 ticks.
+- **Pass Criterion:** Full zombification and curing cycle works with zero issues.
+- **Fail Criterion:** Villager vanishes instead of converting or stalls during curing.

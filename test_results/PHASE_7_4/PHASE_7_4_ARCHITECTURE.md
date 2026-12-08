@@ -1,35 +1,35 @@
 # Phase 7.4 — SleepingEntities Architecture Redesign
 
-**Проект:** KilllTheFrizz  
-**Платформа:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21  
-**Статус:** Исследовательский архитектурный проект (READ-ONLY)  
-**Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-02  
+**Project:** KilllTheFrizz  
+**Platform:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21  
+**Status:** Exploratory Architectural Design (READ-ONLY)  
+**Base Commit:** `eb2408b`  
+**Date:** 2026-11-02  
 
 ---
 
-## 1. Введение и Root-Cause Анализ Phase 7.3
+## 1. Introduction and Phase 7.3 Root-Cause Analysis
 
-В ходе аудита Phase 7.3 было строго доказано, почему перехват одного лишь `Mob.serverAiStep()` не дал измеримого снижения MSPT на фермах мобов (250 коров):
+During the Phase 7.3 audit, it was strictly demonstrated why intercepting `Mob.serverAiStep()` alone did not yield a measurable MSPT reduction on mob farms (250 cows):
 
 ```mermaid
-pie title Распределение процессорного времени тика 250 коров в загоне
-    "pushEntities (N² расталкивание коров)": 55
-    "travel & move (Коллизии VoxelShape блоков)": 30
-    "aiStep looting (Поиск предметов)": 8
+pie title CPU tick time distribution for 250 cows in a pen
+    "pushEntities (N^2 cow pushing)": 55
+    "travel & move (VoxelShape block collisions)": 30
+    "aiStep looting (Item pickup search)": 8
     "baseTick & DataSync": 3
-    "Mob.serverAiStep (GoalSelector & AI - перехватывался)": 4
+    "Mob.serverAiStep (GoalSelector & AI - intercepted)": 4
 ```
 
-1. **Локализация узкого места:** `Mob.serverAiStep()` составляет лишь **3–4% процессорного времени** пассивного моба. Остальные **96% времени** тратятся в `LivingEntity.aiStep()` на физику перемещения (`travel()`) и вычисление расталкивания (`pushEntities()`).
-2. **Эффект взаимного расталкивания:** Неотменённый `pushEntities()` непрерывно сообщает коровам импульс скорости, из-за чего проверки `VELOCITY` (`> 0.0004`) и `NOT_ON_GROUND` в `IdleChecker` постоянно будят мобов, превращая оптимизацию в циклическую нестабильность.
-3. **Villager Brain vs Animal Goals:** В то время как у коров `goalSelector` прост и дешёв, у жителей деревни (`Villager`) именно AI-компонент (`Brain.tick()`, `PoiManager`, поиск кроватей и рабочих мест) является тяжёлым источником нагрузки.
+1. **Bottleneck localization:** `Mob.serverAiStep()` accounts for only **3–4% of a passive mob's CPU time**. The remaining **96% of time** is spent in `LivingEntity.aiStep()` on movement physics (`travel()`) and entity pushing (`pushEntities()`).
+2. **Mutual pushing effect:** An uncancelled `pushEntities()` continuously imparts velocity impulses to cows, causing the `VELOCITY` (`> 0.0004`) and `NOT_ON_GROUND` checks in `IdleChecker` to constantly wake mobs, turning the optimization into cyclic thrashing.
+3. **Villager Brain vs Animal Goals:** While cows have a simple, cheap `goalSelector`, for villagers (`Villager`) the AI component (`Brain.tick()`, `PoiManager`, bed and workstation lookups) is a major source of load.
 
-**Решение Phase 7.4:** Разделение монолитного `SleepingEntities` на модульную пятикомпонентную архитектуру с явным разделением сна интеллекта (**AI Sleep**) и сна физических коллизий (**Physics Sleep**).
+**Phase 7.4 Solution:** Split the monolithic `SleepingEntities` into a modular five-component architecture explicitly separating intelligence sleep (**AI Sleep**) from physical collision sleep (**Physics Sleep**).
 
 ---
 
-## 2. Архитектура пяти независимых подсистем
+## 2. Five-Subsystem Architecture
 
 ```mermaid
 flowchart TD
@@ -55,80 +55,80 @@ flowchart TD
 
 ---
 
-## 3. Подсистема 1: AI Sleep Manager
+## 3. Subsystem 1: AI Sleep Manager
 
-Отвечает за раздельное усыпление классического Goal-AI и современного Brain-AI.
+Responsible for independently sleeping classic Goal-based AI and modern Brain-based AI.
 
-### А. Classic Goal-based AI (`Mob.serverAiStep`)
-- **Затрагиваемые методы:** `Mob.serverAiStep()` (`Mob.java:764`).
-- **Безопасно пропускаемые операции:**
+### A. Classic Goal-based AI (`Mob.serverAiStep`)
+- **Affected methods:** `Mob.serverAiStep()` (`Mob.java:764`).
+- **Safely skippable operations:**
   - `sensing.tick()`
   - `targetSelector.tick()`
   - `goalSelector.tick()`
-  - `navigation.tick()` (если путь завершён)
+  - `navigation.tick()` (when path is complete)
   - `moveControl.tick()`, `lookControl.tick()`, `jumpControl.tick()`.
-- **Исключающие условия:** моб имеет цель (`target != null`), горит/получает урон (`hurtTime > 0`), находится в воде/лаве, ведом игроком (пшеница/семена).
+- **Exclusion conditions:** mob has a target (`target != null`), is burning/taking damage (`hurtTime > 0`), is in water/lava, or is being tempted by a player (wheat/seeds).
 
-### Б. Brain-based AI (`Villager`, `Piglin`, `Warden`)
-- **Затрагиваемые методы:**
+### B. Brain-based AI (`Villager`, `Piglin`, `Warden`)
+- **Affected methods:**
   - `Villager.customServerAiStep()` (`Villager.java:272`).
   - `Brain.tick(ServerLevel, LivingEntity)` (`Brain.java:402`).
   - `Brain.tickSensors(ServerLevel, E)` (`Brain.java:409`).
   - `AcquirePoi.create()` (`AcquirePoi.java:34`).
-- **Безопасно пропускаемые операции для жителей:**
-  1. **Сон в кровати (`Activity.REST`):**
-     - Если житель лежит в кровати (`entity.isSleeping()`), его сенсоры поиска кровати (`NearestBedSensor`) и вторичных блоков (`SecondaryPoiSensor`) **полностью избыточны**.
-     - Безопасный пропуск: вызов `Brain.tickSensors()` сокращается до 1 раза в 100 тиков вместо каждого тика.
-  2. **Работа у станка (`Activity.WORK`):**
-     - Если житель имеет закреплённый `JOB_SITE` и стоит около него, поиск нового рабочего места через `PoiManager.findAllWithType()` на 48 блоков (вызывающий поиск путей A*) замораживается на время фазы работы.
-  3. **Отсутствие игроков и угроз:**
-     - При отсутствии игроков в радиусе 32 блоков и отсутствии врагов (`VillagerHostilesSensor` пуст) частота `Brain.tick()` снижается с 20 Гц до 2–4 Гц (каждые 5–10 тиков) со сдвигом по ID.
+- **Safely skippable operations for villagers:**
+  1. **Sleeping in bed (`Activity.REST`):**
+     - When a villager is sleeping in a bed (`entity.isSleeping()`), its bed-search (`NearestBedSensor`) and secondary-block (`SecondaryPoiSensor`) sensors are **completely redundant**.
+     - Safe skip: `Brain.tickSensors()` frequency is reduced to once every 100 ticks instead of every tick.
+  2. **Working at workstation (`Activity.WORK`):**
+     - If a villager has an assigned `JOB_SITE` and is standing near it, searching for a new workstation via `PoiManager.findAllWithType()` within 48 blocks (which triggers A* pathfinding) is frozen for the duration of the work phase.
+  3. **No nearby players or threats:**
+     - When no players are within 32 blocks and no hostiles are present (`VillagerHostilesSensor` is empty), `Brain.tick()` frequency is reduced from 20 Hz to 2–4 Hz (every 5–10 ticks) staggered by entity ID.
 
 ---
 
-## 4. Подсистема 2: Physics Sleep Manager
+## 4. Subsystem 2: Physics Sleep Manager
 
-Устраняет главную причину лагов скоплений мобов — взаимное расталкивание и холостые коллизии блоков.
+Eliminates the primary cause of lag in dense mob clusters — mutual pushing and idle block collision checks.
 
 > [!IMPORTANT]
-> **Принцип сохранения физики:** Физика НЕ отключается полностью. Гравитация, реакции на удары, падения и взаимодействие с игроком сохраняются на 100%.
+> **Physics Preservation Principle:** Physics is NOT disabled entirely. Gravity, knockback reactions, falling, and player interactions remain 100% intact.
 
-### А. Оптимизация расталкивания (`pushEntities`)
-- **Затрагиваемый метод:** `LivingEntity.pushEntities()` (`LivingEntity.java:2876`).
-- **Механика проблемы:** 250 коров в загоне выполняют $250 \times 250 = 62,500$ проверок пересечения AABB каждый тик.
-- **Безопасное решение (Mutual Push Damping):**
-  - Если обе сталкивающиеся сущности являются спящими (`EST.isPhysicsResting() == true`), они уже находятся в стабильном контакте.
-  - Повторное взаимное добавление микровекторов скорости (`entity.push(this)`) блокируется.
-  - **Исключение:** Игрок (`Player`) или бодрствующий моб сохраняют 100% силу расталкивания и мгновенно расталкивают спящих коров.
+### A. Entity Pushing Optimization (`pushEntities`)
+- **Affected method:** `LivingEntity.pushEntities()` (`LivingEntity.java:2876`).
+- **Problem mechanics:** 250 cows in a pen perform $250 \times 250 = 62,500$ AABB intersection checks every tick.
+- **Safe solution (Mutual Push Damping):**
+  - If both colliding entities are resting (`EST.isPhysicsResting() == true`), they are already in stable contact.
+  - Repeated mutual injection of micro velocity vectors (`entity.push(this)`) is suppressed.
+  - **Exception:** A `Player` or an awake mob retains 100% pushing force and immediately pushes sleeping cows aside.
 
-### Б. Пропуск холостого `move()` для неподвижных мобов
-- **Затрагиваемый метод:** `LivingEntity.handleRelativeFrictionAndCalculateMovement()` (`LivingEntity.java:2368`).
-- **Механика проблемы:** Метод `move(MoverType.SELF, deltaMovement)` вызывается каждый тик, выполняя обход блоков чанка через `level.getBlockCollisions()`, даже когда моб стоит на ровной земле и `deltaMovement == Vec3.ZERO`.
-- **Безопасное решение (Stationary Rest):**
-  - Если `mob.onGround() == true`, горизонтальная скорость `|deltaMovement| < 1e-6`, ускорение `travelVector == Vec3.ZERO`, и под ногами твёрдый полный блок:
-  - Вызов `move(SELF)` пропускается, сохраняя текущую валидную позицию `(x, y, z)`.
-  - Вертикальная гравитация не рассчитывается повторно, пока блок под ногами не изменится.
+### B. Skipping Idle `move()` for Stationary Mobs
+- **Affected method:** `LivingEntity.handleRelativeFrictionAndCalculateMovement()` (`LivingEntity.java:2368`).
+- **Problem mechanics:** `move(MoverType.SELF, deltaMovement)` is called every tick, scanning chunk blocks via `level.getBlockCollisions()`, even when the mob is standing on flat ground and `deltaMovement == Vec3.ZERO`.
+- **Safe solution (Stationary Rest):**
+  - If `mob.onGround() == true`, horizontal velocity `|deltaMovement| < 1e-6`, acceleration `travelVector == Vec3.ZERO`, and a solid full block is underneath:
+  - The `move(SELF)` call is skipped, preserving the current valid position `(x, y, z)`.
+  - Vertical gravity is not recomputed until the supporting block changes.
 
 ---
 
-## 5. Подсистема 3: Wakeup Event Manager
+## 5. Subsystem 3: Wakeup Event Manager
 
-Централизованная диспетчеризация пробуждения с нулевой задержкой (< 1 тика):
+Centralized zero-latency wakeup dispatching (< 1 tick):
 
-| Событие NeoForge | Источник | Действие WEM |
+| NeoForge Event | Source | WEM Action |
 |---|---|---|
-| `LivingDamageEvent.Post` | Любой урон | Мгновенный сброс AI Sleep и Physics Sleep на 100 тиков (`wakeUp(100)`). |
-| `ExplosionEvent.Detonate` | Взрывы | Пробуждение затронутых сущностей и AABB `[0, 32]` на 60 тиков. |
-| `BlockEvent.NeighborNotifyEvent` | Изменение блоков под мобом | Если разрушен/изменён опорный блок моба — мгновенное пробуждение физики (`Physics Sleep = false`). |
-| `EntityMountEvent` | Седло / лодка | Полное исключение из сна. |
-| `PlayerMoveEvent` / Proximity | Вход игрока в радиус 16 блоков | Немедленный переход моба в бодрствующее состояние. |
-| Наведение приманки (Temptation) | Игрок с пшеницей в руке | Пробуждение навигации и AI на том же тике. |
+| `LivingDamageEvent.Post` | Any damage | Instant reset of AI Sleep and Physics Sleep for 100 ticks (`wakeUp(100)`). |
+| `ExplosionEvent.Detonate` | Explosions | Wake affected entities and AABB `[0, 32]` for 60 ticks. |
+| `BlockEvent.NeighborNotifyEvent` | Block changes under mob | If a supporting block under a mob is broken/changed — instant physics wakeup (`Physics Sleep = false`). |
+| `EntityMountEvent` | Saddle / boat | Full exclusion from sleep. |
+| `PlayerMoveEvent` / Proximity | Player entering 16-block radius | Immediate transition of mob to awake state. |
+| Temptation | Player holding wheat | Wakes navigation and AI on the same tick. |
 
 ---
 
-## 6. Подсистема 4: Entity State Tracker
+## 6. Subsystem 4: Entity State Tracker
 
-Заменяет медленные коллекции `ConcurrentHashMap<UUID, Long>` в памяти на прямое кэширование в сущности через NeoForge Data Attachment API или `@Unique` поля в `Entity`:
+Replaces slow in-memory `ConcurrentHashMap<UUID, Long>` collections with direct per-entity caching via NeoForge Data Attachment API or `@Unique` fields on `Entity`:
 
 ```java
 public final class EntityStateTracker {
@@ -137,24 +137,24 @@ public final class EntityStateTracker {
     public static final byte FLAG_BRAIN_THROTTLED   = 1 << 2;
     public static final byte FLAG_FORCE_AWAKE       = 1 << 3;
 
-    // Хранится как 1 байт на сущность — нулевые накладные расходы на GC
+    // Stored as 1 byte per entity — zero GC overhead
     private byte flags;
     private int wakeUntilTick;
 }
 ```
 
-- **Преимущество:** Проверка `(flags & FLAG_AI_SLEEPING) != 0` выполняется за **1 такт CPU** без поиска по хеш-таблицам и без автобоксинга `Long` / `UUID`.
+- **Advantage:** Checking `(flags & FLAG_AI_SLEEPING) != 0` executes in **1 CPU cycle** without hash map lookups or `Long` / `UUID` autoboxing.
 
 ---
-## 7. Подсистема 5: Adaptive Sleep Controller
+## 7. Subsystem 5: Adaptive Sleep Controller
 
-Автоматический регулятор нагрузки по принципу обратной связи (PID-подобный контроль MSPT):
+Feedback-driven automatic load regulator (PID-like MSPT control):
 
 ```text
-MSPT < 25 ms  -> Tier 1: Легкий сон (только удалённые пассивные мобы, физика 100% активна)
-MSPT 25-40 ms -> Tier 2: Стандартный сон (SAFE: Goal AI + взаимный демпфинг pushEntities в загонах)
-MSPT 40-48 ms -> Tier 3: Глубокий сон (Brain POI троттлинг жителей + Stationary Move Cache)
-MSPT > 48 ms  -> Аварийный режим (Защита тикрейта: пропуск тиков AI для 90% мобов вне поля зрения)
+MSPT < 25 ms  -> Tier 1: Light sleep (distant passive mobs only, physics 100% active)
+MSPT 25-40 ms -> Tier 2: Standard sleep (SAFE: Goal AI + mutual pushEntities damping in pens)
+MSPT 40-48 ms -> Tier 3: Deep sleep (Villager Brain POI throttling + Stationary Move Cache)
+MSPT > 48 ms  -> Emergency mode (Tickrate shield: skip AI ticks for 90% of out-of-sight mobs)
 ```
 
-При падении нагрузки контроллер плавно восстанавливает полную частоту тиков, исключая визуальные рывки.
+When load drops, the controller smoothly restores full tick frequency, avoiding visual jitter.

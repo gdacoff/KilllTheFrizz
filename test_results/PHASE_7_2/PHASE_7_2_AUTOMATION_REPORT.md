@@ -1,120 +1,120 @@
-# Фаза 7.2 — Инфраструктура автоматизации и отчёт о готовности
+# Phase 7.2 — Automation Infrastructure and Readiness Report
 
-**Проект:** KilllTheFrizz  
-**Ветка:** `phase-7-core-sleepingentities`  
-**Базовый коммит:** `eb2408b`  
-**Дата отчёта:** 2026-11-02  
-**Статус готовности инфраструктуры:** ГОТОВА К ИГРОВЫМ ТЕСТАМ  
-
----
-
-## 1. Сводка выполненных работ
-
-В рамках Phase 7.2 создана автономная инфраструктура для натурного тестирования мода в среде Minecraft 1.21.1 / NeoForge 21.1.265.
-
-Пользовательские миры и настройки в директории `run/` **полностью защищены и изолированы**.
-
-### Созданные инструменты и каталоги:
-- `tools/validation/scripts/verify_environment.py` — аудит системного окружения (Java 21, Git branch, сборка JAR, порты).
-- `tools/validation/scripts/setup_test_environment.py` — генератор изолированного сервера в `test-environment/server/`, загрузчик Spark NeoForge 1.21.1, менеджер пресетов.
-- `tools/validation/scripts/parse_benchmark_results.py` — математический анализатор распределения задержек MSPT (Mean, P50, P95, P99, StDev) с экспортом в CSV и JSON.
-- `tools/validation/scripts/run_automated_checks.py` — мастер-скрипт сквозной автоматической валидации.
-- `tools/validation/configs/` — эталонные серверные конфигурации `killthefrizz-server-safe.toml`, `killthefrizz-server-off.toml` и `server-benchmark.properties`.
-- `tools/validation/scenarios/` — пошаговые наборы команд для воспроизведения 4 тестовых стендов.
-- `test-environment/server/` — изолированный экземпляр сервера с установленным профилировщиком Spark (`spark-1.10.124-neoforge.jar`).
+**Project:** KilllTheFrizz  
+**Branch:** `phase-7-core-sleepingentities`  
+**Base Commit:** `eb2408b`  
+**Report Date:** 2026-11-02  
+**Infrastructure Readiness Status:** READY FOR IN-GAME TESTING  
 
 ---
 
-## 2. Результаты автоматизированных проверок
+## 1. Summary of Completed Work
 
-Сквозной прогон `run_automated_checks.py` показал следующие результаты:
+In Phase 7.2, a standalone infrastructure was created for field testing the mod in a Minecraft 1.21.1 / NeoForge 21.1.265 environment.
 
-| Проверка | Команда | Статус | Детали / Результат |
+User worlds and settings in the `run/` directory are **fully protected and isolated**.
+
+### Created Tools and Directories:
+- `tools/validation/scripts/verify_environment.py` — system environment audit (Java 21, Git branch, JAR build, ports).
+- `tools/validation/scripts/setup_test_environment.py` — isolated server generator in `test-environment/server/`, Spark NeoForge 1.21.1 downloader, preset manager.
+- `tools/validation/scripts/parse_benchmark_results.py` — mathematical analyzer for MSPT latency distribution (Mean, P50, P95, P99, StDev) with CSV and JSON export.
+- `tools/validation/scripts/run_automated_checks.py` — master script for end-to-end automated validation.
+- `tools/validation/configs/` — reference server configurations `killthefrizz-server-safe.toml`, `killthefrizz-server-off.toml`, and `server-benchmark.properties`.
+- `tools/validation/scenarios/` — step-by-step command sets to reproduce 4 test stands.
+- `test-environment/server/` — isolated server instance with the Spark profiler installed (`spark-1.10.124-neoforge.jar`).
+
+---
+
+## 2. Automated Check Results
+
+An end-to-end run of `run_automated_checks.py` produced the following results:
+
+| Check | Command | Status | Details / Result |
 |---|---|---|---|
-| **Аудит окружения** | `verify_environment.py` | **PASS** | Java 21 LTS (`21.0.12`), ветка `phase-7-core-sleepingentities`, порт 25565 свободен. |
-| **Регрессионные тесты** | `./gradlew test --rerun-tasks` | **PASS** | **87 из 87 тестов пройдено** (0 сбоев, 0 пропущено). Время: 10.46s. |
-| **Сборка бинарного мода** | `./gradlew build` | **PASS** | Создан `build/libs/killthefrizz-1.0.0.jar` (75 732 байта). Время: 2.28s. |
-| **Форматирование Git diff** | `git diff --check` | **PASS** | 0 замечаний, отсутствие trailing whitespace и артефактов BOM. |
-| **Изоляция тестового сервера** | `setup_test_environment.py safe` | **PASS** | Сгенерированы `server.properties`, `eula.txt`, загружен Spark 1.10.124. |
+| **Environment audit** | `verify_environment.py` | **PASS** | Java 21 LTS (`21.0.12`), branch `phase-7-core-sleepingentities`, port 25565 available. |
+| **Regression tests** | `./gradlew test --rerun-tasks` | **PASS** | **87 of 87 tests passed** (0 failures, 0 skipped). Duration: 10.46s. |
+| **Mod binary build** | `./gradlew build` | **PASS** | Built `build/libs/killthefrizz-1.0.0.jar` (75,732 bytes). Duration: 2.28s. |
+| **Git diff formatting** | `git diff --check` | **PASS** | 0 issues, no trailing whitespace or BOM artifacts. |
+| **Test server isolation** | `setup_test_environment.py safe` | **PASS** | Generated `server.properties`, `eula.txt`, downloaded Spark 1.10.124. |
 
 ---
 
-## 3. Четкое разграничение статусов
+## 3. Clear Status Separation
 
-### Реальные результаты (Подтверждено на 100%):
-1. Все 87 JUnit-тестов проходят успешно.
-2. NeoForge DevLaunch скрипты запуска сервера корректно сгенерированы.
-3. Spark 1.10.124 загружен с Modrinth и установлен в `test-environment/server/mods/`.
-4. Скрипт парсинга точно рассчитывает перцентили (P50, P95, P99) и экспортирует CSV/JSON.
+### Real Results (100% Confirmed):
+1. All 87 JUnit tests pass.
+2. NeoForge DevLaunch server startup scripts were generated cleanly.
+3. Spark 1.10.124 was downloaded from Modrinth and installed into `test-environment/server/mods/`.
+4. The parsing script accurately computes percentiles (P50, P95, P99) and exports CSV/JSON.
 
-### Ручные проверки (Требуют участия разработчика):
-1. Запуск выделенного сервера через `test-environment/server/start_benchmark_server.bat`.
-2. Заход в мир `localhost:25565` и запуск сценариев бенчмарка (250 коров).
-3. Снятие Spark-профилей через `/spark sampler --timeout 60` для режимов SAFE и OFF.
-4. Проверка деспавна зомби на расстоянии 45 блоков (сценарий 1).
+### Manual Checks (Require Developer Participation):
+1. Starting the dedicated server via `test-environment/server/start_benchmark_server.bat`.
+2. Joining the world at `localhost:25565` and running the benchmark scenarios (250 cows).
+3. Capturing Spark profiles via `/spark sampler --timeout 60` for SAFE and OFF modes.
+4. Verifying zombie despawn at 45 blocks distance (Scenario 1).
 
-### Непроверенные сценарии (До получения живых логов):
-1. **Фактическое снижение MSPT:** пока сервер не запущен с 250 коровами, точные цифры миллисекунд (например, 11 ms vs 16 ms) остаются предположением.
-2. **Деспавн в мультиплеере:** натурное поведение таймера `noActionTime` на реальном сервере NeoForge.
-3. **Совместимость со сторонними модами на мобов:** поведение существ из Alex's Mobs / Ice and Fire в реальной сессии.
+### Unverified Scenarios (Pending Live Logs):
+1. **Actual MSPT reduction:** until the server is run with 250 cows, exact millisecond figures (e.g., 11 ms vs 16 ms) remain an assumption.
+2. **Multiplayer despawn:** live behavior of the `noActionTime` timer on a real NeoForge server.
+3. **Compatibility with third-party mob mods:** behavior of entities from Alex's Mobs / Ice and Fire in a live session.
 
 ---
 
-## 4. Инструкция: Как запустить валидацию и бенчмарк
+## 4. Instructions: How to Run Validation and Benchmark
 
-### Шаг 1. Переключение в режим Baseline (OFF)
-В терминале:
+### Step 1. Switch to Baseline Mode (OFF)
+In the terminal:
 ```bash
 python tools/validation/scripts/setup_test_environment.py off
 ```
 
-### Шаг 2. Запуск сервера
-Запустите:
+### Step 2. Start the Server
+Run:
 ```cmd
 test-environment\server\start_benchmark_server.bat
 ```
-*(Сервер запустится на чистом суперплоском мире без монстров и смены времени).*
+*(The server starts on a clean superflat world with no monsters and daylight cycle disabled).*
 
-### Шаг 3. Проведение замера в игре
-1. Подключитесь в Minecraft 1.21.1 к `localhost:25565`.
-2. Заспавните 250 коров в загон по инструкции из [`PHASE_7_2_BENCHMARK_PROTOCOL.md`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/PHASE_7_2_BENCHMARK_PROTOCOL.md).
-3. Подождите 60 секунд (JIT warmup).
-4. Запустите замер:
+### Step 3. Run the In-Game Measurement
+1. Connect in Minecraft 1.21.1 to `localhost:25565`.
+2. Spawn 250 cows in the pen following [`PHASE_7_2_BENCHMARK_PROTOCOL.md`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/PHASE_7_2_BENCHMARK_PROTOCOL.md).
+3. Wait 60 seconds (JIT warmup).
+4. Start the measurement:
    ```text
    /spark sampler --timeout 60
    /spark tickmonitoring --threshold 40
    ```
-5. По окончании сохраните ссылку на Spark-отчёт и выполните:
+5. Upon completion, save the Spark report URL and run:
    ```text
    /spark health --memory
    /killthefrizz stats
    ```
-6. Скопируйте вывод консоли в файл `results/benchmark_off_log.txt`.
+6. Copy the console output into `results/benchmark_off_log.txt`.
 
-### Шаг 4. Повторение замера в режиме SAFE
-1. Переключите режим мода:
+### Step 4. Repeat Measurement in SAFE Mode
+1. Switch the mod mode:
    ```text
    /killthefrizz preset SAFE
    /killthefrizz config reload
    ```
-2. Убедитесь через `/killthefrizz stats`, что коровы уснули (`Sleeping entities ~ 250`).
-3. Подождите 60 секунд.
-4. Запустите `/spark sampler --timeout 60`.
-5. Скопируйте вывод консоли в файл `results/benchmark_safe_log.txt`.
+2. Confirm via `/killthefrizz stats` that the cows have fallen asleep (`Sleeping entities ~ 250`).
+3. Wait 60 seconds.
+4. Run `/spark sampler --timeout 60`.
+5. Copy the console output into `results/benchmark_safe_log.txt`.
 
-### Шаг 5. Автоматический расчет метрик
-В терминале выполните:
+### Step 5. Automated Metrics Calculation
+In the terminal, run:
 ```bash
 python tools/validation/scripts/parse_benchmark_results.py results/benchmark_safe_log.txt results/benchmark_off_log.txt results/
 ```
-Скрипт выведет итоговую Markdown-таблицу сравнения и сохранит `results/benchmark_comparison.csv`.
+The script will print the final Markdown comparison table and save `results/benchmark_comparison.csv`.
 
 ---
 
-## 5. Какие данные прислать агенту для анализа
+## 5. What Data to Send Back for Analysis
 
-Для интерпретации результатов и принятия решения по следующей фазе отправьте:
-1. Две ссылки на отчёты Spark Profiler (для режима SAFE и для режима OFF).
-2. Вывод команды `/killthefrizz stats` в режиме SAFE (чтобы увидеть счётчики `Skipped AI ticks` и распределение `Top idle rejection reasons`).
-3. Результаты проверки деспавна мобов на дистанции 45 блоков (деспавнятся ли зомби по истечении ~1–2 минут).
-4. Сгенерированный файл `results/benchmark_comparison.json` (или вывод утилиты парсинга).
+To interpret the results and decide on the next phase, provide:
+1. Two Spark Profiler report links (for SAFE mode and OFF mode).
+2. Output of `/killthefrizz stats` in SAFE mode (to inspect `Skipped AI ticks` counters and `Top idle rejection reasons` distribution).
+3. Results of the mob despawn check at 45 blocks distance (whether zombies despawn after ~1–2 minutes).
+4. Generated `results/benchmark_comparison.json` file (or output from the parser utility).

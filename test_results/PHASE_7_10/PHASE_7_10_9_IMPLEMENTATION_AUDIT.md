@@ -1,77 +1,77 @@
-# Фаза 7.10.9.1 — Реализация и аудит исходного кода репозитория
+# Phase 7.10.9.1 — Repository Source Code & Implementation Audit
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Цель аудита:** `io.github.gdacoff.killthefrizz.collision.CollisionThrottler` и интеграция Mixin  
-**Объём аудита:** Источник истины, константы, математика расслоения (stagger), конфигурационное стробирование и верификация байткода.
+**Audit Target:** `io.github.gdacoff.killthefrizz.collision.CollisionThrottler` and Mixin integration  
+**Audit Scope:** Source of truth, constants, stagger math, config gating, and bytecode verification.  
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-В рамках фазы 7.10.9.1 проведена строгая инспекция исходного кода и байткода реализации `CollisionThrottler` в `KilllTheFrizz`.
+Phase 7.10.9.1 conducted a strict source-code and bytecode inspection of the `CollisionThrottler` implementation in `KilllTheFrizz`.
 
-### Ключевые результаты аудита:
-1. **Устранено расхождение в калибровке порога движения:**
-   - В исходной спецификации прототипа был задокументирован `STATIONARY_VELOCITY_SQR = 0.0009` ($0.03\text{ blocks/tick}$).
-   - В плотных загонах для скота взаимное отталкивание при столкновениях сообщает сущностям микроимпульсы порядка $\sim 0.05\text{ blocks/tick}$ ($v^2 \approx 0.0025 > 0.0009$), из-за чего 100% коров обходили троттлер.
-   - Порог был перекалиброван на `STATIONARY_VELOCITY_SQR = 0.04` ($0.20\text{ blocks/tick}$ — стандартная скорость ходьбы сущности в Minecraft).
-   - Верификация байткода (`javap`) подтверждает, что скомпилированный класс `CollisionThrottler.class` и production-тестовый JAR содержат `ldc2_w 0.04d`.
-   - `PHASE_7_10_5_IMPLEMENTATION.md` содержал устаревший фрагмент кода, тогда как `PHASE_7_10_CAMPAIGN_FINAL_REPORT.md` и фактический исходный код корректно указывают `v² > 0.04`.
-2. **Корректность математики расслоения:**
-   - Формула `Math.floorMod((long) entity.tickCount + entity.getId(), 2) == 0` математически гарантирует разбиение последовательных ID сущностей и последовательных тиков на чередующиеся 50%-ные группы без переполнения 32-битного целого.
-3. **Конфигурационное стробирование и изоляция бенчмарков:**
-   - `CollisionThrottler.shouldPushEntities` проверяет три условия:
-     1. `KtfConfig.getEffectiveCommon().enabled()` (главный переключатель).
-     2. `!KtfConfig.isAutoDisabled()` (защита монитора замедления).
-     3. `KtfConfig.getEffectiveServer().sleepingEnabled()` (серверный переключатель, управляемый пресетом).
-   - В пресете `OFF` `sleepingEnabled == false`, что обеспечивает 100% выполнение ванильных коллизий на полной частоте.
-   - В пресете `SAFE` `sleepingEnabled == true`, что активирует `CollisionThrottler`.
-   - Нагрузка 1 (250 чистых коров) изолирует `CollisionThrottler` от `VillagerBrainThrottler`, тогда как нагрузка 2 (смешанная популяция) оценивает совместный синергетический эффект обеих функций.
+### Key Audit Findings:
+1. **Movement Threshold Calibration Discrepancy Resolved:**
+   - The initial prototype specification documented `STATIONARY_VELOCITY_SQR = 0.0009` ($0.03\text{ blocks/tick}$).
+   - In dense livestock pens, mutual collision pushing imparts micro-impulses of $\sim 0.05\text{ blocks/tick}$ ($v^2 \approx 0.0025 > 0.0009$), causing 100% of cows to bypass the throttler.
+   - The threshold was recalibrated to `STATIONARY_VELOCITY_SQR = 0.04` ($0.20\text{ blocks/tick}$ — standard Minecraft entity walking speed).
+   - Bytecode verification (`javap`) confirms that the compiled `CollisionThrottler.class` and production-test JAR contain `ldc2_w 0.04d`.
+   - `PHASE_7_10_5_IMPLEMENTATION.md` retained an outdated code snippet, whereas `PHASE_7_10_CAMPAIGN_FINAL_REPORT.md` and actual source code accurately reflect `v² > 0.04`.
+2. **Stagger Math Correctness:**
+   - The formula `Math.floorMod((long) entity.tickCount + entity.getId(), 2) == 0` mathematically guarantees partitioning consecutive entity IDs and consecutive ticks into alternating 50% groups without 32-bit integer overflow.
+3. **Config Gating & Benchmark Isolation:**
+   - `CollisionThrottler.shouldPushEntities` evaluates three conditions:
+     1. `KtfConfig.getEffectiveCommon().enabled()` (master toggle).
+     2. `!KtfConfig.isAutoDisabled()` (slowdown monitor protection).
+     3. `KtfConfig.getEffectiveServer().sleepingEnabled()` (server toggle controlled by preset).
+   - Under the `OFF` preset, `sleepingEnabled == false`, ensuring 100% full-rate vanilla collision execution.
+   - Under the `SAFE` preset, `sleepingEnabled == true`, activating `CollisionThrottler`.
+   - Workload 1 (250 pure cows) isolates `CollisionThrottler` from `VillagerBrainThrottler`, whereas Workload 2 (mixed population) evaluates the combined synergistic effect of both features.
 
 ---
 
-## 2. Итоговая таблица источника истины
+## 2. Source-of-Truth Summary Table
 
-| Артефакт | Расположение | Параметр / Код | Значение | Статус |
+| Artifact | Location | Parameter / Code | Value | Status |
 |:---|:---|:---|:---|:---:|
-| **Исходный код** | `src/main/.../CollisionThrottler.java` (L33) | `STATIONARY_VELOCITY_SQR` | `0.04` ($0.20^2$) | **АКТИВНЫЙ ИСТОЧНИК** |
-| **Скомпилированный байткод** | `build/.../CollisionThrottler.class` | `ldc2_w #73 // double 0.04d` | `0.04` | **ПОДТВЕРЖДЕНО JAVAP** |
-| **Код юнит-теста** | `src/test/.../CollisionThrottlerTest.java` (L17) | `STATIONARY_VELOCITY_SQR` | `0.04` ($0.19^2 \le 0.04 < 0.21^2$) | **ПРОХОДИТ (4/4)** |
-| **Комментарий юнит-теста** | `src/test/.../CollisionThrottlerTest.java` (L39) | Текст комментария | `0.029 stationary, 0.031 moving` | **ПРОБЕЛ В ДОКУМЕНТАЦИИ (косметический)** |
-| **Отчёт 7.10.5** | `PHASE_7_10_5_IMPLEMENTATION.md` (L33) | Блок кода Markdown | `0.0009` | **УСТАРЕВШИЙ ФРАГМЕНТ** |
-| **Финальный отчёт** | `PHASE_7_10_CAMPAIGN_FINAL_REPORT.md` | Резюме для руководства | `v² > 0.04` | **ТОЧЕН** |
-| **Близость игрока** | `CollisionThrottler.java` (L36) | `PLAYER_PROXIMITY` | `6.0` блоков | **АКТИВНЫЙ ИСТОЧНИК** |
-| **Период расслоения** | `CollisionThrottler.java` (L39) | `STAGGER_PERIOD` | `2` (10 Гц) | **АКТИВНЫЙ ИСТОЧНИК** |
+| **Source Code** | `src/main/.../CollisionThrottler.java` (L33) | `STATIONARY_VELOCITY_SQR` | `0.04` ($0.20^2$) | **ACTIVE SOURCE** |
+| **Compiled Bytecode** | `build/.../CollisionThrottler.class` | `ldc2_w #73 // double 0.04d` | `0.04` | **VERIFIED BY JAVAP** |
+| **Unit Test Code** | `src/test/.../CollisionThrottlerTest.java` (L17) | `STATIONARY_VELOCITY_SQR` | `0.04` ($0.19^2 \le 0.04 < 0.21^2$) | **PASSING (4/4)** |
+| **Unit Test Comment** | `src/test/.../CollisionThrottlerTest.java` (L39) | Comment text | `0.029 stationary, 0.031 moving` | **DOC DRIFT (cosmetic)** |
+| **Report 7.10.5** | `PHASE_7_10_5_IMPLEMENTATION.md` (L33) | Markdown code block | `0.0009` | **STALE SNIPPET** |
+| **Final Report** | `PHASE_7_10_CAMPAIGN_FINAL_REPORT.md` | Executive summary | `v² > 0.04` | **ACCURATE** |
+| **Player Proximity** | `CollisionThrottler.java` (L36) | `PLAYER_PROXIMITY` | `6.0` blocks | **ACTIVE SOURCE** |
+| **Stagger Period** | `CollisionThrottler.java` (L39) | `STAGGER_PERIOD` | `2` (10 Hz) | **ACTIVE SOURCE** |
 
 ---
 
-## 3. Математический анализ и анализ расслоения во время выполнения
+## 3. Mathematical & Runtime Stagger Analysis
 
-### 3.1 Выражение каденции
+### 3.1 Cadence Expression
 ```java
 long phase = (long) entity.tickCount + entity.getId();
 return Math.floorMod(phase, STAGGER_PERIOD) == 0;
 ```
 
-### 3.2 Верификация инвариантов:
-1. **Безопасность переполнения:** `entity.tickCount` — 32-битное целое. Приведение `(long) entity.tickCount` повышает сложение `(long) tickCount + id` до 64-битной целочисленной арифметики. Взятие по модулю 2 не может вызвать зацикливание или искажение знака.
-2. **Обработка отрицательных значений:** Java-метод `Math.floorMod(x, 2)` даёт строго неотрицательные результаты $[0, 1]$, даже если `phase < 0` (в отличие от оператора `%`, который возвращает $[-1, 0]$ для отрицательных делимых).
-3. **Пространственное распределение по ID сущностей:**
-   Поскольку ID сущностей генерируются последовательно (`AtomicInteger` в `Entity.nextEntityId()`), соседние сущности во вновь заспавненной группе имеют чередующиеся ID ($k, k+1, k+2, \dots$).
-   На любом заданном тике $t$:
+### 3.2 Invariant Verification:
+1. **Overflow Safety:** `entity.tickCount` is a 32-bit integer. Casting `(long) entity.tickCount` promotes `(long) tickCount + id` to 64-bit integer arithmetic. Taking modulo 2 cannot wrap around or flip sign.
+2. **Negative Value Handling:** Java's `Math.floorMod(x, 2)` yields strictly non-negative outputs $[0, 1]$ even if `phase < 0` (unlike the `%` operator, which returns $[-1, 0]$ for negative dividends).
+3. **Spatial Distribution by Entity ID:**
+   Because entity IDs are generated sequentially (`AtomicInteger` in `Entity.nextEntityId()`), neighboring entities in a newly spawned group have alternating IDs ($k, k+1, k+2, \dots$).
+   On any given tick $t$:
    $$\text{phase}_k = t + k, \quad \text{phase}_{k+1} = t + k + 1$$
-   Ровно одно из них чётное, а другое нечётное. Следовательно, ровно 50% плотного кластера выполняет `pushEntities()`, а оставшиеся 50% пропускают.
-4. **Временное чередование:**
-   На тике $t+1$ оцениваемое разбиение полностью меняется:
+   Exactly one is even and the other is odd. Consequently, 50% of a dense cluster executes `pushEntities()` while the remaining 50% skips.
+4. **Temporal Alternation:**
+   On tick $t+1$, the evaluated partition flips completely:
    $$\text{phase}_k(t+1) = t + 1 + k = \text{phase}_k(t) + 1$$
-   Ни одна сущность не пропускает проверки коллизий более чем на 1 последовательный тик (максимальная пауза 50 мс).
+   No entity skips collision checks for more than 1 consecutive tick (50 ms max delay).
 
 ---
 
-## 4. Аудит конфигурационного стробирования и изоляции пресетов
+## 4. Config Gating & Preset Isolation Audit
 
-### 4.1 Код реализации
+### 4.1 Implementation Code
 ```java
 if (!KtfConfig.getEffectiveCommon().enabled() || KtfConfig.isAutoDisabled()
         || !KtfConfig.getEffectiveServer().sleepingEnabled()) {
@@ -79,23 +79,23 @@ if (!KtfConfig.getEffectiveCommon().enabled() || KtfConfig.isAutoDisabled()
 }
 ```
 
-### 4.2 Сравнение состояний конфигурации
+### 4.2 Configuration State Comparison
 
-| Функция / Настройка | Пресет: `OFF` | Пресет: `SAFE` | Примечания |
+| Feature / Setting | Preset: `OFF` | Preset: `SAFE` | Notes |
 |:---|:---:|:---:|:---|
-| **Глобальный главный переключатель (`enabled`)** | `true` (файл) | `true` (файл) | Не зависит от пресета |
-| **`sleepingEnabled`** | `false` | `true` | Управляет SleepingEntities и CollisionThrottler |
-| **`CollisionThrottler`** | **ОТКЛЮЧЁН (100% частота)** | **ВКЛЮЧЁН (каденция 10 Гц)** | В OFF обходит троттлинг |
-| **`VillagerBrainThrottler`** | `false` | `true` | Троттлит мозг жителей в SAFE |
-| **`squeezerEnabled`** | `false` | `true` | Дедупликация памяти data attachment |
-| **`autoDisabled`** | Отслеживается | Отслеживается | Fail-open при деградации TPS сервера |
+| **Global Master Switch (`enabled`)** | `true` (file) | `true` (file) | Preset-independent |
+| **`sleepingEnabled`** | `false` | `true` | Controls SleepingEntities and CollisionThrottler |
+| **`CollisionThrottler`** | **DISABLED (100% rate)** | **ENABLED (10 Hz cadence)** | Bypasses throttling in OFF |
+| **`VillagerBrainThrottler`** | `false` | `true` | Throttles villager Brain in SAFE |
+| **`squeezerEnabled`** | `false` | `true` | Data attachment memory deduplication |
+| **`autoDisabled`** | Monitored | Monitored | Fail-open on server TPS degradation |
 
-### 4.3 Оценка изоляции бенчмарков
-* **Нагрузка 1 (250 коров в загоне 5x5):**
-  - Мобы: чистый скот. Жители отсутствуют $\to$ `VillagerBrainThrottler` не срабатывает.
-  - Позиция игрока: расстояние 10 блоков (внутри `sleepRadius = 48/64`) $\to$ коровы бодрствуют; `SleepingEntities` не пропускает их AI.
-  - **Вердикт:** Нагрузка 1 обеспечивает **чистое, изолированное измерение `CollisionThrottler`**.
-* **Нагрузка 2 (смешанная 200: 40 жителей + 160 животных):**
-  - Жители выполняют `VillagerBrainThrottler` в режиме SAFE.
-  - Коровы/свиньи/овцы выполняют `CollisionThrottler` в режиме SAFE.
-  - **Вердикт:** Нагрузка 2 представляет собой **композитный многофункциональный бенчмарк**, оценивающий совместный синергетический эффект оптимизации AI и коллизий.
+### 4.3 Benchmark Isolation Assessment
+* **Workload 1 (250 Cows in a 5x5 Pen):**
+  - Mobs: pure livestock. Zero villagers $\to$ `VillagerBrainThrottler` never triggers.
+  - Player position: 10 blocks away (inside `sleepRadius = 48/64`) $\to$ cows remain awake; `SleepingEntities` does not skip their AI.
+  - **Verdict:** Workload 1 provides a **clean, isolated measurement of `CollisionThrottler`**.
+* **Workload 2 (Mixed 200: 40 Villagers + 160 Animals):**
+  - Villagers run `VillagerBrainThrottler` under SAFE.
+  - Cows/pigs/sheep run `CollisionThrottler` under SAFE.
+  - **Verdict:** Workload 2 is a **composite multi-feature benchmark** measuring the combined synergistic effect of AI and collision optimizations.

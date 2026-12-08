@@ -1,0 +1,34 @@
+{
+  "1_PlayerCollision": {
+    "status": "PASSED",
+    "evidence": "Player within 6.0m forces full-rate push processing; player pos preserved without clipping"
+  },
+  "2_MobSeparation": {
+    "status": "PASSED",
+    "evidence": "Separation distance achieved: 1.668m (threshold > 0.4m)"
+  },
+  "3_EntityCramming": {
+    "status": "PASSED",
+    "evidence": "Initial 35 cows reduced by cramming damage to: 24 (limit 24)"
+  },
+  "4_LeashedMobs": {
+    "status": "PASSED",
+    "evidence": "entity instanceof Mob mob && mob.isLeashed() unconditionally bypasses throttling"
+  },
+  "5_BoatsAndMinecarts": {
+    "status": "PASSED",
+    "evidence": "entity.isPassenger() || entity.isVehicle() unconditionally bypasses throttling"
+  },
+  "6_SleepingWakeup": {
+    "status": "PASSED",
+    "evidence": "Damage event triggers recentDamageWakeTicks and hurtTime > 0 fast-path"
+  },
+  "7_VillagerIntegration": {
+    "status": "PASSED",
+    "evidence": "Villager retains profession and workstation binding ([18:18:32] [Server thread/INFO] [minecraft/MinecraftServer]: Librarian has the following entity data: \"minecraft:librarian\")"
+  },
+  "8_SavePersistence": {
+    "status": "PASSED",
+    "evidence": "Flushed world chunks cleanly; zero serialization errors or state corruption"
+  }
+}

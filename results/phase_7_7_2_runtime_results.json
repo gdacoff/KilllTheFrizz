@@ -1,0 +1,154 @@
+{
+  "mixed_mobs_safe": [
+    {
+      "rep": 1,
+      "mspt_med": 1.9,
+      "mspt_p95": 2.3,
+      "mspt_max": 5.5,
+      "cpu_pct": 0.0,
+      "recorded_ticks": 1305,
+      "IdleCheck_calls": 199665,
+      "IdleCheck_total_raw": "29,34 ms",
+      "IdleCheck_avg_ns": 146,
+      "IdleCheck_max_ns": 36700,
+      "serverAiStep_calls": 130374,
+      "serverAiStep_total_raw": "227,42 ms",
+      "serverAiStep_avg_ns": 1744,
+      "serverAiStep_max_ns": 605400,
+      "pushEntities_calls": 199665,
+      "pushEntities_total_raw": "145,26 ms",
+      "pushEntities_avg_ns": 727,
+      "pushEntities_max_ns": 42200,
+      "skipped_calls": 69291,
+      "skipped_pct": 34.7,
+      "total_ai_calls": 199665,
+      "gc": "[20:28:10] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:28:10] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    },
+    {
+      "rep": 2,
+      "mspt_med": 1.9,
+      "mspt_p95": 2.3,
+      "mspt_max": 3.8,
+      "cpu_pct": 0.0,
+      "recorded_ticks": 1306,
+      "IdleCheck_calls": 199818,
+      "IdleCheck_total_raw": "28,45 ms",
+      "IdleCheck_avg_ns": 142,
+      "IdleCheck_max_ns": 39800,
+      "serverAiStep_calls": 129490,
+      "serverAiStep_total_raw": "224,99 ms",
+      "serverAiStep_avg_ns": 1737,
+      "serverAiStep_max_ns": 1369900,
+      "pushEntities_calls": 199818,
+      "pushEntities_total_raw": "149,34 ms",
+      "pushEntities_avg_ns": 747,
+      "pushEntities_max_ns": 30500,
+      "skipped_calls": 70328,
+      "skipped_pct": 35.2,
+      "total_ai_calls": 199818,
+      "gc": "[20:29:18] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:29:18] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    },
+    {
+      "rep": 3,
+      "mspt_med": 1.8,
+      "mspt_p95": 2.3,
+      "mspt_max": 2.5,
+      "cpu_pct": 0.0,
+      "recorded_ticks": 1305,
+      "IdleCheck_calls": 199665,
+      "IdleCheck_total_raw": "28,37 ms",
+      "IdleCheck_avg_ns": 142,
+      "IdleCheck_max_ns": 6800,
+      "serverAiStep_calls": 131570,
+      "serverAiStep_total_raw": "225,15 ms",
+      "serverAiStep_avg_ns": 1711,
+      "serverAiStep_max_ns": 582800,
+      "pushEntities_calls": 199665,
+      "pushEntities_total_raw": "144,54 ms",
+      "pushEntities_avg_ns": 723,
+      "pushEntities_max_ns": 28800,
+      "skipped_calls": 68095,
+      "skipped_pct": 34.1,
+      "total_ai_calls": 199665,
+      "gc": "[20:30:26] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:30:26] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    }
+  ],
+  "mixed_mobs_off": [
+    {
+      "rep": 1,
+      "mspt_med": 2.0,
+      "mspt_p95": 2.5,
+      "mspt_max": 3.1,
+      "cpu_pct": 0.0,
+      "gc": "[20:32:35] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:32:35] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    },
+    {
+      "rep": 2,
+      "mspt_med": 1.9,
+      "mspt_p95": 2.4,
+      "mspt_max": 3.7,
+      "cpu_pct": 0.0,
+      "gc": "[20:33:40] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:33:40] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    },
+    {
+      "rep": 3,
+      "mspt_med": 1.9,
+      "mspt_p95": 2.6,
+      "mspt_max": 5.7,
+      "cpu_pct": 0.0,
+      "gc": "[20:34:45] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:34:45] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    }
+  ],
+  "scattered_cows_off": [
+    {
+      "rep": 1,
+      "mspt_med": 0.8,
+      "mspt_p95": 1.0,
+      "mspt_max": 1.6,
+      "cpu_pct": 0.0,
+      "gc": "[20:36:57] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:36:57] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    },
+    {
+      "rep": 2,
+      "mspt_med": 0.8,
+      "mspt_p95": 1.0,
+      "mspt_max": 1.1,
+      "cpu_pct": 0.0,
+      "gc": "[20:38:02] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:38:02] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    },
+    {
+      "rep": 3,
+      "mspt_med": 0.8,
+      "mspt_p95": 1.1,
+      "mspt_max": 2.6,
+      "cpu_pct": 0.0,
+      "gc": "[20:39:07] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:39:07] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    }
+  ],
+  "villagers_off": [
+    {
+      "rep": 1,
+      "mspt_med": 3.5,
+      "mspt_p95": 4.8,
+      "mspt_max": 7.9,
+      "cpu_pct": 0.0,
+      "gc": "[20:41:18] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:41:18] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    },
+    {
+      "rep": 2,
+      "mspt_med": 3.2,
+      "mspt_p95": 4.1,
+      "mspt_max": 5.7,
+      "cpu_pct": 0.0,
+      "gc": "[20:42:23] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:42:23] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    },
+    {
+      "rep": 3,
+      "mspt_med": 3.3,
+      "mspt_p95": 4.2,
+      "mspt_max": 6.2,
+      "cpu_pct": 0.0,
+      "gc": "[20:43:28] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]: [\u0432\u0459\u040e] Calculating GC statistics...\n[20:43:28] [spark-worker-pool-1-thread-3/INFO] [minecraft/MinecraftServer]:\n> Garbage Col"
+    }
+  ]
+}

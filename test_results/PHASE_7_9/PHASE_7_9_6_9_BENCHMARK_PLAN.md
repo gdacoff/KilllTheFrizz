@@ -1,44 +1,45 @@
-# Фаза 7.9.6.9 — План контролируемого бенчмарка (Benchmark Plan)
+# Phase 7.9.6.9 — Controlled Benchmark Plan
 
-**Проект:** KilllTheFrizz  
-**Платформа:** Minecraft 1.21.1 | NeoForge 21.1.265 | Java 21  
-**Ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-03  
-**Статус:** ЗАВЕРШЕНО (Deliverable Subphase 7.9.6.9 Plan)
-
----
-
-## 1. Цели бенчмарка
-
-Количественно зафиксировать влияние **Adaptive Villager Brain Throttling** на производительность выделенного сервера по сравнению с ванильным базисом (Preset.OFF) и изолировать эффект троттлинга мозга жителя от остальных оптимизаций.
+**Project:** KilllTheFrizz  
+**Platform:** Minecraft 1.21.1 | NeoForge 21.1.265 | Java 21  
+**Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-03  
+**Status:** COMPLETED (Deliverable Subphase 7.9.6.9 Plan)
 
 ---
 
-## 2. Матрица тестовых сценариев
+## 1. Benchmark Objectives
 
-1. **Сценарий 1: 40 стационарных жителей в стойлах (Stalls):**
-   - 40 жителей в сетке 8x5 стеклянных ячеек 1x1.
-   - Скорость $\Delta v = 0$, навигация завершена.
-   - Ожидание: снижение частоты `Brain.tick` на $\approx 75\%$ (до 5 Hz).
-2. **Сценарий 2: Смешанная популяция 200 сущностей (Mixed):**
-   - 40 жителей + 160 пассивных животных (40 коров, 40 овец, 40 свиней, 40 кур) в общем загоне.
-   - Моделирует типичную выживательную базу игрока.
-3. **Сценарий 3: 40 активных бродячих жителей (Active):**
-   - 40 жителей свободно перемещаются в загоне 32x32.
-   - Проверка баланса между активной навигацией (20 Hz) и кратковременными остановками (5 Hz).
-4. **Сценарий 4: Контрольная группа 160 пассивных животных (Control):**
-   - 160 пассивных животных, 0 жителей.
-   - Доказательство отсутствия регрессий и нулевых накладных расходов на мобах без Brain.
+Quantitatively measure the impact of **Adaptive Villager Brain Throttling** on dedicated server performance compared to the vanilla baseline (`Preset.OFF`) and isolate the villager Brain throttling effect from other optimizations.
 
 ---
 
-## 3. Протокол измерений
+## 2. Test Scenario Matrix
 
-- **Окружение:** Выделенный сервер NeoForge 21.1.265 (`test-environment/server`), запуск через `start_benchmark_server.bat`.
-- **Прогрев:** 12 секунд активного тика перед каждым замером для стабилизации HotSpot C2 JIT.
-- **Окно замера:** 200 тиков (10.0 секунд) с записью наносекундных таймингов в `KtfProfiler` и `spark health`.
-- **Повторяемость:** 3 независимых прогона на каждую пару (OFF vs ON).
-- **Снятие метрик:**
-  - Медиана и 95-й перцентиль MSPT (Spark Profiler).
-  - Число вызовов и наносекунды `Brain.tick` жителей (`KtfProfiler`).
-  - Число вызовов физики `pushEntities` и `serverAiStep`.
+1. **Scenario 1: 40 Stationary Villagers in Stalls:**
+   - 40 villagers in an 8x5 grid of 1x1 glass cells.
+   - Velocity $\Delta v = 0$, navigation finished.
+   - Expectation: $\approx 75\%$ reduction in `Brain.tick` frequency (down to 5 Hz).
+2. **Scenario 2: Mixed Population of 200 Entities (Mixed):**
+   - 40 villagers + 160 passive animals (40 cows, 40 sheep, 40 pigs, 40 chickens) in a shared enclosure.
+   - Models a typical player survival base.
+3. **Scenario 3: 40 Active Wandering Villagers (Active):**
+   - 40 villagers roaming freely in a 32x32 enclosure.
+   - Tests the balance between active navigation (20 Hz) and brief pauses (5 Hz).
+4. **Scenario 4: Control Group of 160 Passive Animals (Control):**
+   - 160 passive animals, 0 villagers.
+   - Proves zero regressions and zero overhead on mobs without a Brain.
+
+---
+
+## 3. Measurement Protocol
+
+- **Environment:** Dedicated NeoForge 21.1.265 server (`test-environment/server`), launched via `start_benchmark_server.bat`.
+- **Warmup:** 12 seconds of active ticking prior to each measurement to stabilize HotSpot C2 JIT.
+- **Measurement Window:** 200 ticks (10.0 seconds) recording nanosecond timings in `KtfProfiler` and `spark health`.
+- **Sample Size & Replication:** `N=3` independent replicates per configuration (`df=2` per group) for every pair (OFF vs ON) in the Phase 7.9.6 campaign.
+- **Statistical Caveat:** Due to `N=3` and Spark MSPT reporting quantization (0.1 ms resolution), runs with identical quantized medians (e.g., `1.100 ± 0.000 ms` on ON runs) exhibit zero sample variance, collapsing Welch's degrees of freedom to `df=2`; parametric p-values on quantized MSPT should therefore be interpreted cautiously.
+- **Metrics Collected:**
+  - Median and 95th-percentile MSPT (Spark Profiler).
+  - Call counts and nanoseconds of villager `Brain.tick` (`KtfProfiler`).
+  - Call counts and timings of `pushEntities` and `serverAiStep`.

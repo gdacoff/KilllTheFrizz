@@ -1,18 +1,18 @@
-# Фаза 7.10.7 — Результаты контролируемого бенчмарка производительности
+# Phase 7.10.7 — Controlled Performance Benchmark Results
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Цель оптимизации:** `CollisionThrottler` (троттлинг broadphase в `LivingEntity.pushEntities`)  
-**Артефакт набора данных:** `results/phase_7_10_7_benchmark_data.json`  
-**Протокол выполнения:** 5 чередующихся повторений (OFF vs SAFE, инвертированный порядок на чётных прогонах для устранения смещения из-за прогрева JIT).  
+**Optimization Target:** `CollisionThrottler` (broadphase throttling in `LivingEntity.pushEntities`)  
+**Dataset Artifact:** `results/phase_7_10_7_benchmark_data.json`  
+**Execution Protocol:** 5 interleaved repetitions (OFF vs. SAFE, inverted order on even runs to eliminate JIT warmup bias).  
 
 ---
 
-## 1. Сырые данные повторений
+## 1. Raw Repetition Data
 
-### Нагрузка 1: Плотное ограждение (250 коров в загоне 5x5)
+### Workload 1: Dense Enclosure (250 Cows in a 5x5 Pen)
 
-| Повт. | Режим | Медианный MSPT | P95 MSPT | Макс. MSPT | CPU процесса | Вызовы `pushEntities` | Время `pushEntities` |
+| Rep | Mode | Median MSPT | P95 MSPT | Max MSPT | Process CPU | `pushEntities` Calls | `pushEntities` Time |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | 1 | OFF | 1.70 ms | 2.50 ms | 6.40 ms | 5% | 17,880 | 46.8 ms |
 | 1 | SAFE | 1.60 ms | 1.90 ms | 3.00 ms | 3% | 8,939 | 25.3 ms |
@@ -27,9 +27,9 @@
 
 ---
 
-### Нагрузка 2: Смешанная популяция (40 жителей + 160 животных)
+### Workload 2: Mixed Population (40 Villagers + 160 Animals)
 
-| Повт. | Режим | Медианный MSPT | P95 MSPT | Макс. MSPT | CPU процесса | Вызовы `pushEntities` | Время `pushEntities` |
+| Rep | Mode | Median MSPT | P95 MSPT | Max MSPT | Process CPU | `pushEntities` Calls | `pushEntities` Time |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | 1 | OFF | 4.80 ms | 7.40 ms | 12.60 ms | 1% | 19,817 | 43.0 ms |
 | 1 | SAFE | 3.90 ms | 6.00 ms | 7.70 ms | 1% | 9,908 | 20.2 ms |
@@ -44,13 +44,13 @@
 
 ---
 
-## 2. Сводка результатов
+## 2. Results Summary
 
-1. **Стабильное двукратное сокращение broadphase:**
-   Во всех 10 парных прогонах количество вызовов `pushEntities` снизилось с ~37,000 / ~27,000 до ~16,500 / ~11,000, что представляет собой математически точное сокращение объёма запросов на проверку коллизий на ~55%–57%.
+1. **Consistent 2x Broadphase Reduction:**
+   Across all 10 paired runs, `pushEntities` call counts dropped from ~37,000 / ~27,000 to ~16,500 / ~11,000, representing a ~55%–57% reduction in collision query volume.
 
-2. **Двукратное сокращение процессорного времени на коллизии:**
-   В нагрузке 1 длительность push снизилась с $48.84\text{ ms}$ до $24.60\text{ ms}$ ($-49.6\%$). В нагрузке 2 длительность push снизилась с $36.39\text{ ms}$ до $15.07\text{ ms}$ ($-58.6\%$).
+2. **2x Reduction in Collision CPU Time:**
+   In Workload 1, push duration dropped from $48.84\text{ ms}$ to $24.60\text{ ms}$ ($-49.6\%$). In Workload 2, push duration dropped from $36.39\text{ ms}$ to $15.07\text{ ms}$ ($-58.6\%$).
 
-3. **Системное улучшение MSPT в реальных смешанных сценариях:**
-   В смешанных популяциях (жители, скот, питомцы) медианный MSPT снизился с $6.00\text{ ms}$ до $5.04\text{ ms}$ ($-16.0\%$), а P95 MSPT — с $8.92\text{ ms}$ до $7.70\text{ ms}$ ($-13.7\%$).
+3. **Whole-Server MSPT Trend in Mixed Workloads:**
+   In mixed populations (villagers, livestock, pets), median MSPT dropped from $6.00\text{ ms}$ to $5.04\text{ ms}$ ($-16.0\%$), and P95 MSPT dropped from $8.92\text{ ms}$ to $7.70\text{ ms}$ ($-13.7\%$). *(Note: At $N=5$ repetitions, these whole-server MSPT deltas do not reach statistical significance at $\alpha = 0.05$; see `PHASE_7_10_7_STATISTICAL_ANALYSIS.md`.)*

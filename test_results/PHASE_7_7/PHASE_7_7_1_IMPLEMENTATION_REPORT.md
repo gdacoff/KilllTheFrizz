@@ -1,21 +1,21 @@
-# Отчёт о реализации Phase 7.7.1: Оптимизация горячего пути бодрствующих сущностей
+# Phase 7.7.1 Implementation Report: Awake Entity Hot-Path Optimization
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-- **Проект:** KillTheFrizz
-- **Модуль:** SleepingEntities (`IdleChecker.java`, `AwakeHotPathOptimizationTest.java`)
-- **Платформа:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21
-- **Целевая проблема:** Бодрствующие мобы ранее выполняли полную логику проверки пригодности ко сну каждый тик (включая дорогостоящий поиск расстояния до игрока `hasNearbyAlivePlayer`, проверки типов сущностей и запросы к реестру), что приводило к избыточным накладным расходам CPU в активных окружениях.
-- **Решение:** Введён побитовый ранний выход в `IdleChecker.shouldSleep()` для бодрствующих мобов (`!wasSleeping && !evalTick`), ограничивающий полные проверки пригодности ко сну выполнением раз в 16 тиков (`((tickCount + id) & 15) == 0`).
-- **Статус реализации:** Проверено, 114/114 модульных тестов проходят, регрессий нет.
+- **Project:** KillTheFrizz
+- **Module:** SleepingEntities (`IdleChecker.java`, `AwakeHotPathOptimizationTest.java`)
+- **Platform:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21
+- **Target Problem:** Awake mobs previously ran full sleep-eligibility logic every tick (including expensive `hasNearbyAlivePlayer` distance scans, entity-type checks, and registry lookups), creating unnecessary CPU overhead in active environments.
+- **Solution:** Introduced a bitwise early exit in `IdleChecker.shouldSleep()` for awake mobs (`!wasSleeping && !evalTick`), restricting full sleep-eligibility checks to once every 16 ticks (`((tickCount + id) & 15) == 0`).
+- **Implementation Status:** Verified, 114/114 unit tests passing, zero regressions.
 
 ---
 
-## 2. Изменённые и созданные файлы
+## 2. Modified and Created Files
 
-### A. Изменённый production-код
+### A. Modified Production Code
 1. **`src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java`**
-   - Добавлен ранний выход сразу после глобальных kill switch и перед проверками пробуждения на каждом тике:
+   - Added an early exit immediately after global kill switches and before per-tick wake checks:
      ```java
      // 1b. Awake entity hot path early exit (Phase 7.7.1).
      // Awake mobs only evaluate sleep eligibility once every 16 ticks.
@@ -25,48 +25,48 @@
          return false;
      }
      ```
-   - Добавлен публичный статический математический вспомогательный метод для детерминированного тестирования:
+   - Added a public static mathematical helper method for deterministic testing:
      ```java
      public static boolean isAwakeEvalTick(int tickCount, int entityId) {
          return ((tickCount + entityId) & 15) == 0;
      }
      ```
 
-### B. Созданный набор тестов
+### B. Created Test Suite
 2. **`src/test/java/io/github/gdacoff/killthefrizz/sleeping/AwakeHotPathOptimizationTest.java`**
-   - 10 автоматизированных тестовых сценариев, покрывающих арифметику, переходы конечного автомата, события пробуждения и граничные случаи.
+   - 10 automated test scenarios covering arithmetic, state-machine transitions, wakeup events, and edge cases.
 
 ---
 
-## 3. Инварианты и верификация безопасности
+## 3. Invariants and Safety Verification
 
-| Инвариант | Механизм реализации | Результат верификации |
+| Invariant | Implementation Mechanism | Verification Result |
 |---|---|---|
-| **Спящие мобы проверяются каждый тик** | Ранний выход требует `!wasSleeping`. При `wasSleeping == true` ранний выход полностью обходится. | Спящие мобы продолжают выполнять дешёвые проверки пробуждения (урон, навигация, скорость, цель, взрыв) на каждом тике. |
-| **Бодрствующие мобы оцениваются с распределением** | Ограничено условием `((mob.tickCount + mob.getId()) & 15) == 0`. | Оценка выполняется ровно раз в 16 тиков (равномерно распределено по всем 16 фазам на основе ID сущности). |
-| **Отсутствие прерывания ванильного AI** | Возврат `false` из `shouldSleep()` гарантирует, что `MobMixin` никогда не вызывает `ci.cancel()`. | Моб продолжает нормальный поиск пути, выполнение целей и сенсорные обновления без прерываний. |
-| **Согласованность `ktf$wasSleeping`** | `MobMixin` присваивает `this.ktf$wasSleeping = sleep` (что равно `false` при раннем выходе). | Состояние корректно отражает, что моб бодрствует. |
-| **Отзывчивость на урон и пробуждение** | Спящие мобы проверяют `hurtTime > 0` и `isForceAwake` каждый тик. | Мобы пробуждаются немедленно при получении урона, звуке взрыва или изменении блоков. |
-| **Отсутствие «залипания» сна после пробуждения** | После пробуждения `wasSleeping` становится `false`. Моб останется бодрствующим как минимум до следующего eval-тика. | Предотвращает быстрые колебания («дребезг») между состояниями сна и бодрствования. |
+| **Sleeping mobs are checked every tick** | Early exit requires `!wasSleeping`. When `wasSleeping == true`, the early exit is completely bypassed. | Sleeping mobs continue running cheap wake checks (damage, navigation, velocity, target, explosion) on every tick. |
+| **Awake mobs are evaluated with staggering** | Gated by `((mob.tickCount + mob.getId()) & 15) == 0`. | Evaluation runs exactly once every 16 ticks (evenly distributed across all 16 phases based on entity ID). |
+| **No interruption of vanilla AI** | Returning `false` from `shouldSleep()` guarantees `MobMixin` never calls `ci.cancel()`. | The mob continues normal pathfinding, goal execution, and sensor updates without interruption. |
+| **Consistency of `ktf$wasSleeping`** | `MobMixin` assigns `this.ktf$wasSleeping = sleep` (which is `false` on early exit). | State accurately reflects that the mob is awake. |
+| **Damage and wakeup responsiveness** | Sleeping mobs check `hurtTime > 0` and `isForceAwake` every tick. | Mobs wake immediately upon taking damage, explosion sound, or nearby block changes. |
+| **No sleep "chatter" after waking** | Upon waking, `wasSleeping` becomes `false`. The mob stays awake at least until its next eval tick. | Prevents rapid oscillation ("chattering") between sleep and awake states. |
 
 ---
 
-## 4. Выполнение набора тестов (`gradlew.bat test`)
+## 4. Test Suite Execution (`gradlew.bat test`)
 
-Все 114 модульных тестов по всей кодовой базе прошли с 0 сбоев:
-- `AwakeHotPathOptimizationTest`: 10/10 пройдено
-- `IdleCheckerTest`: 17/17 пройдено
-- `SleepingWakeupEventsTest`: 7/7 пройдено
-- `SlowdownMonitorTest`: 7/7 пройдено
-- `KtfProfilerTest`: 12/12 пройдено
-- `KtfProfilerMixinProofTest`: 5/5 пройдено
-- `AdaptiveDistanceTest`: 17/17 пройдено
-- `KtfConfigTest`: 18/18 пройдено
-- `GigabyteSqueezerTest`: 17/17 пройдено
-- `GpuCullingTest`: 4/4 пройдено
+All 114 unit tests across the codebase passed with 0 failures:
+- `AwakeHotPathOptimizationTest`: 10/10 passed
+- `IdleCheckerTest`: 17/17 passed
+- `SleepingWakeupEventsTest`: 7/7 passed
+- `SlowdownMonitorTest`: 7/7 passed
+- `KtfProfilerTest`: 12/12 passed
+- `KtfProfilerMixinProofTest`: 5/5 passed
+- `AdaptiveDistanceTest`: 17/17 passed
+- `KtfConfigTest`: 18/18 passed
+- `GigabyteSqueezerTest`: 17/17 passed
+- `GpuCullingTest`: 4/4 passed
 
 ---
 
-## 5. Архитектурное заключение
+## 5. Architectural Conclusion
 
-Ранний выход обеспечивает немедленное снижение накладных расходов CPU на горячем пути за счёт устранения избыточных вычислений на 15 из 16 тиков (93,75% тиков) для бодрствующих сущностей, не изменяя игровую механику, выполнение AI-целей или гарантии пробуждения.
+The early exit provides an immediate reduction in hot-path CPU overhead by eliminating redundant evaluations on 15 out of 16 ticks (93.75% of ticks) for awake entities without altering gameplay mechanics, AI goal execution, or wakeup guarantees.

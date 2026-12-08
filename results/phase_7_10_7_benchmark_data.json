@@ -1,0 +1,374 @@
+{
+  "WL1_Dense_250_Cows": {
+    "off": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 1.7,
+          "mspt_p95": 2.5,
+          "mspt_max": 6.4,
+          "cpu_process_pct": 5.0
+        },
+        "ktf": {
+          "push_entities_calls": 17880,
+          "push_entities_total_nanos": 46810000,
+          "push_entities_avg_nanos": 2618,
+          "server_ai_calls": 17880,
+          "server_ai_total_nanos": 17550000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 1.6,
+          "mspt_p95": 1.9,
+          "mspt_max": 5.1,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "push_entities_calls": 17880,
+          "push_entities_total_nanos": 46710000,
+          "push_entities_avg_nanos": 2612,
+          "server_ai_calls": 17880,
+          "server_ai_total_nanos": 14350000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 4.1,
+          "mspt_p95": 4.7,
+          "mspt_max": 9.2,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 36952,
+          "push_entities_total_nanos": 50820000,
+          "push_entities_avg_nanos": 1375,
+          "server_ai_calls": 36952,
+          "server_ai_total_nanos": 27690000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      },
+      {
+        "rep": 4,
+        "spark": {
+          "mspt_median": 4.5,
+          "mspt_p95": 5.5,
+          "mspt_max": 10.0,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "push_entities_calls": 35909,
+          "push_entities_total_nanos": 50410000,
+          "push_entities_avg_nanos": 1403,
+          "server_ai_calls": 35909,
+          "server_ai_total_nanos": 28460000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      },
+      {
+        "rep": 5,
+        "spark": {
+          "mspt_median": 4.1,
+          "mspt_p95": 4.6,
+          "mspt_max": 10.1,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 37250,
+          "push_entities_total_nanos": 49430000,
+          "push_entities_avg_nanos": 1327,
+          "server_ai_calls": 37250,
+          "server_ai_total_nanos": 28510000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      }
+    ],
+    "safe": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 1.6,
+          "mspt_p95": 1.9,
+          "mspt_max": 3.0,
+          "cpu_process_pct": 3.0
+        },
+        "ktf": {
+          "push_entities_calls": 8939,
+          "push_entities_total_nanos": 25330000,
+          "push_entities_avg_nanos": 2834,
+          "server_ai_calls": 17880,
+          "server_ai_total_nanos": 13710000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 1.6,
+          "mspt_p95": 1.9,
+          "mspt_max": 3.7,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 8939,
+          "push_entities_total_nanos": 28380000,
+          "push_entities_avg_nanos": 3174,
+          "server_ai_calls": 17880,
+          "server_ai_total_nanos": 13380000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 4.6,
+          "mspt_p95": 5.0,
+          "mspt_max": 8.1,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "push_entities_calls": 16874,
+          "push_entities_total_nanos": 25420000,
+          "push_entities_avg_nanos": 1506,
+          "server_ai_calls": 33795,
+          "server_ai_total_nanos": 29120000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      },
+      {
+        "rep": 4,
+        "spark": {
+          "mspt_median": 3.8,
+          "mspt_p95": 4.2,
+          "mspt_max": 6.9,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 14760,
+          "push_entities_total_nanos": 18030000,
+          "push_entities_avg_nanos": 1221,
+          "server_ai_calls": 29542,
+          "server_ai_total_nanos": 25040000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      },
+      {
+        "rep": 5,
+        "spark": {
+          "mspt_median": 4.6,
+          "mspt_p95": 5.1,
+          "mspt_max": 5.6,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "push_entities_calls": 16442,
+          "push_entities_total_nanos": 25840000,
+          "push_entities_avg_nanos": 1571,
+          "server_ai_calls": 32888,
+          "server_ai_total_nanos": 24460000,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0
+        }
+      }
+    ]
+  },
+  "WL2_Mixed_200": {
+    "off": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 4.8,
+          "mspt_p95": 7.4,
+          "mspt_max": 12.6,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 19817,
+          "push_entities_total_nanos": 43050000,
+          "push_entities_avg_nanos": 2172,
+          "server_ai_calls": 19817,
+          "server_ai_total_nanos": 463650000,
+          "villager_brain_calls": 5960,
+          "villager_brain_total_nanos": 445213800
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 5.4,
+          "mspt_p95": 8.3,
+          "mspt_max": 12.8,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "push_entities_calls": 27267,
+          "push_entities_total_nanos": 27160000,
+          "push_entities_avg_nanos": 995,
+          "server_ai_calls": 27261,
+          "server_ai_total_nanos": 419170000,
+          "villager_brain_calls": 5960,
+          "villager_brain_total_nanos": 395553600
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 7.1,
+          "mspt_p95": 10.4,
+          "mspt_max": 25.6,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 27565,
+          "push_entities_total_nanos": 39750000,
+          "push_entities_avg_nanos": 1441,
+          "server_ai_calls": 27562,
+          "server_ai_total_nanos": 452190000,
+          "villager_brain_calls": 5960,
+          "villager_brain_total_nanos": 423776800
+        }
+      },
+      {
+        "rep": 4,
+        "spark": {
+          "mspt_median": 5.8,
+          "mspt_p95": 8.7,
+          "mspt_max": 15.1,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 27565,
+          "push_entities_total_nanos": 31780000,
+          "push_entities_avg_nanos": 1152,
+          "server_ai_calls": 27562,
+          "server_ai_total_nanos": 398390000,
+          "villager_brain_calls": 5960,
+          "villager_brain_total_nanos": 375462300
+        }
+      },
+      {
+        "rep": 5,
+        "spark": {
+          "mspt_median": 6.9,
+          "mspt_p95": 9.8,
+          "mspt_max": 24.1,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 27416,
+          "push_entities_total_nanos": 40200000,
+          "push_entities_avg_nanos": 1466,
+          "server_ai_calls": 27408,
+          "server_ai_total_nanos": 469470000,
+          "villager_brain_calls": 5960,
+          "villager_brain_total_nanos": 432066100
+        }
+      }
+    ],
+    "safe": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 3.9,
+          "mspt_p95": 6.0,
+          "mspt_max": 7.7,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 9908,
+          "push_entities_total_nanos": 20180000,
+          "push_entities_avg_nanos": 2037,
+          "server_ai_calls": 19817,
+          "server_ai_total_nanos": 354100000,
+          "villager_brain_calls": 1490,
+          "villager_brain_total_nanos": 333686200
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 4.0,
+          "mspt_p95": 6.4,
+          "mspt_max": 9.0,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "push_entities_calls": 8299,
+          "push_entities_total_nanos": 7560000,
+          "push_entities_avg_nanos": 911,
+          "server_ai_calls": 16602,
+          "server_ai_total_nanos": 351360000,
+          "villager_brain_calls": 1647,
+          "villager_brain_total_nanos": 333589900
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 5.6,
+          "mspt_p95": 8.5,
+          "mspt_max": 23.4,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 12662,
+          "push_entities_total_nanos": 15370000,
+          "push_entities_avg_nanos": 1213,
+          "server_ai_calls": 25252,
+          "server_ai_total_nanos": 354950000,
+          "villager_brain_calls": 1513,
+          "villager_brain_total_nanos": 329619000
+        }
+      },
+      {
+        "rep": 4,
+        "spark": {
+          "mspt_median": 6.3,
+          "mspt_p95": 9.5,
+          "mspt_max": 78.6,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 12056,
+          "push_entities_total_nanos": 17130000,
+          "push_entities_avg_nanos": 1421,
+          "server_ai_calls": 24078,
+          "server_ai_total_nanos": 385550000,
+          "villager_brain_calls": 1949,
+          "villager_brain_total_nanos": 360657200
+        }
+      },
+      {
+        "rep": 5,
+        "spark": {
+          "mspt_median": 5.4,
+          "mspt_p95": 8.1,
+          "mspt_max": 10.5,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "push_entities_calls": 12303,
+          "push_entities_total_nanos": 15110000,
+          "push_entities_avg_nanos": 1228,
+          "server_ai_calls": 24600,
+          "server_ai_total_nanos": 350830000,
+          "villager_brain_calls": 1698,
+          "villager_brain_total_nanos": 326830800
+        }
+      }
+    ]
+  }
+}

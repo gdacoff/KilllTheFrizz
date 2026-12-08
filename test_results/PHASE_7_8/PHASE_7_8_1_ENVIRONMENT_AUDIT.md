@@ -1,60 +1,60 @@
-# Фаза 7.8.1 — Аудит окружения и репозитория
+# Phase 7.8.1 — Environment and Repository Audit
 
-**Кампания:** Master Engineering Campaign (Фаза 7.8 → Фаза 7.9)  
-**Проект:** KilllTheFrizz  
+**Campaign:** Master Engineering Campaign (Phase 7.8 → Phase 7.9)  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21 (Eclipse Temurin 21.0.6+7-LTS)  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-03  
-**Статус:** PASSED (Подфаза 7.8.1 завершена)
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-03  
+**Status:** PASSED (Subphase 7.8.1 Complete)
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-В соответствии с Фазой 7.8.1 Master Engineering Campaign был выполнен комплексный предбенчмарковый аудит Git-репозитория, локального рабочего дерева, сборочного инструментария, среды исполнения JVM и изолированного выделенного серверного стенда.
+In accordance with Phase 7.8.1 of the Master Engineering Campaign, a comprehensive pre-benchmark audit was performed on the Git repository, local working tree, build toolchain, JVM runtime environment, and isolated dedicated server testbed.
 
-### Ключевые результаты аудита:
-1. **Целостность репозитория и рабочего дерева:**
-   - Активная ветка: `phase-7-core-sleepingentities`, являющаяся прямым потомком базового коммита `eb2408b feat(sleeping): complete Phase 7.1 hardening and audit`.
-   - Изменённые production-файлы отражают упрочнение (hardening) фаз 7.7.1 и 7.7.2: `IdleChecker.java`, `MobMixin.java`, `LivingEntityMixin.java`, `SleepStateAccess.java`.
-   - Неотслеживаемые пользовательские артефакты, включая `хуйня_для_педиков.md` и отчёты предыдущих фаз, подтверждены как присутствующие и сохранённые без изменений.
-2. **Согласованность среды исполнения и инструментария:**
-   - Виртуальная машина Java: OpenJDK 64-Bit Server VM (build 21.0.6+7-LTS, Eclipse Temurin).
-   - Сборочный инструментарий: Gradle 8.8 с NeoForm Runtime `20240808.144430` / FML `4.0.45`.
-   - Набор тестов: 124/124 автоматизированных модульных тестов компилируются без ошибок и проходят с 0 сбоев и ошибок.
-3. **Изоляция среды исполнения:**
-   - Выделенный бенчмарк-сервер работает в `test-environment/server`, исполняясь против локальных `build/classes/java/main` и `build/resources/main` через `-Dfml.modFolders`.
-   - Пользовательские данные сохранений, production-миры и внешние конфигурации не изменяются и не затрагиваются.
-
----
-
-## 2. Состояние Git-репозитория и рабочего дерева
-
-### 2.1 Состояние ветки и HEAD
-- **Ветка:** `phase-7-core-sleepingentities`
-- **Коммит HEAD:** `eb2408b feat(sleeping): complete Phase 7.1 hardening and audit`
-- **Удалённый origin:** Не запушен (строго соблюдается ограничение No-Push).
-
-### 2.2 Инвентаризация рабочего дерева
-- **Отслеживаемые изменения:**
-  - `.gitignore`: Добавлены исключения для локальных тестовых и профилировочных выходных данных.
-  - `PROGRESS.md`: Непрерывное отслеживание прогресса кампании.
-  - `src/main/java/io/github/gdacoff/killthefrizz/KillTheFrizz.java`: Регистрация в жизненном цикле тик-обработчика `KtfProfiler`.
-  - `src/main/java/io/github/gdacoff/killthefrizz/command/KtfCommands.java`: Диспетчеризация команды `/killthefrizz profile`.
-  - `src/main/java/io/github/gdacoff/killthefrizz/mixin/MobMixin.java`: Интеграция раннего выхода фазы 7.7.1 + реализация интерфейса `SleepStateAccess`.
-  - `src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java`: Оптимизация бодрствующих сущностей через `isAwakeEvalTick`.
-  - `src/main/resources/killthefrizz.mixins.json`: Регистрация `LivingEntityMixin`.
-- **Неотслеживаемые ключевые файлы (сохранены):**
-  - `хуйня_для_педиков.md`: Пользовательский файл сохранён без изменений.
-  - `src/main/java/io/github/gdacoff/killthefrizz/mixin/LivingEntityMixin.java`: Отложенное отталкивание и инъекция профилирования.
-  - `src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepStateAccess.java`: Мост состояния сна между миксинами.
-  - `src/main/java/io/github/gdacoff/killthefrizz/profiling/`: Пакет облегчённого диагностического профилировщика.
-  - `src/test/java/...`: Наборы модульных тестов (`SleepingPushOptimizationTest.java`, `AwakeHotPathOptimizationTest.java` и др.).
-  - `results/`: Исторические наборы сырых телеметрических данных.
+### Key Audit Results:
+1. **Repository and Working Tree Integrity:**
+   - Active branch: `phase-7-core-sleepingentities`, a direct descendant of base commit `eb2408b feat(sleeping): complete Phase 7.1 hardening and audit`.
+   - Modified production files reflect Phase 7.7.1 and 7.7.2 hardening: `IdleChecker.java`, `MobMixin.java`, `LivingEntityMixin.java`, `SleepStateAccess.java`.
+   - Untracked user artifacts, including the untracked user markdown file (Cyrillic filename) and reports from previous phases, are confirmed present and preserved unchanged.
+2. **Runtime and Toolchain Consistency:**
+   - Java Virtual Machine: OpenJDK 64-Bit Server VM (build 21.0.6+7-LTS, Eclipse Temurin).
+   - Build toolchain: Gradle 8.8 with NeoForm Runtime `20240808.144430` / FML `4.0.45`.
+   - Test suite: 124/124 automated unit tests compile cleanly and pass with 0 failures and 0 errors.
+3. **Runtime Isolation:**
+   - The dedicated benchmark server runs in `test-environment/server`, executing against local `build/classes/java/main` and `build/resources/main` via `-Dfml.modFolders`.
+   - User save data, production worlds, and external configurations are untouched and unaffected.
 
 ---
 
-## 3. Спецификации платформы и JVM
+## 2. Git Repository and Working Tree State
+
+### 2.1 Branch and HEAD State
+- **Branch:** `phase-7-core-sleepingentities`
+- **HEAD Commit:** `eb2408b feat(sleeping): complete Phase 7.1 hardening and audit`
+- **Remote origin:** Not pushed (No-Push constraint strictly enforced).
+
+### 2.2 Working Tree Inventory
+- **Tracked Modifications:**
+  - `.gitignore`: Added exclusions for local test and profiling outputs.
+  - `PROGRESS.md`: Continuous campaign progress tracking.
+  - `src/main/java/io/github/gdacoff/killthefrizz/KillTheFrizz.java`: Lifecycle registration of the `KtfProfiler` tick handler.
+  - `src/main/java/io/github/gdacoff/killthefrizz/command/KtfCommands.java`: Dispatch for `/killthefrizz profile`.
+  - `src/main/java/io/github/gdacoff/killthefrizz/mixin/MobMixin.java`: Phase 7.7.1 early-exit integration + `SleepStateAccess` interface implementation.
+  - `src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java`: Awake-entity optimization via `isAwakeEvalTick`.
+  - `src/main/resources/killthefrizz.mixins.json`: Registration of `LivingEntityMixin`.
+- **Untracked Key Files (Preserved):**
+  - Untracked user markdown artifact (Cyrillic filename): User file preserved without modification.
+  - `src/main/java/io/github/gdacoff/killthefrizz/mixin/LivingEntityMixin.java`: Deferred entity pushing and profiling injection.
+  - `src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepStateAccess.java`: Sleep-state bridge across mixins.
+  - `src/main/java/io/github/gdacoff/killthefrizz/profiling/`: Lightweight diagnostic profiler package.
+  - `src/test/java/...`: Unit test suites (`SleepingPushOptimizationTest.java`, `AwakeHotPathOptimizationTest.java`, etc.).
+  - `results/`: Historical raw telemetry datasets.
+
+---
+
+## 3. Platform and JVM Specifications
 
 ```
 Runtime Platform Architecture
@@ -67,7 +67,7 @@ Runtime Platform Architecture
 └── Classpath Mode: DevLaunch BootstrapLauncher (-Dfml.modFolders=killthefrizz)
 ```
 
-### Конфигурация запуска сервера (`start_benchmark_server.bat`):
+### Server Launch Configuration (`start_benchmark_server.bat`):
 ```cmd
 java @"build\moddev\serverRunClasspath.txt" @"build\moddev\serverRunVmArgs.txt" \
   -Dfml.modFolders=killthefrizz%%"build\classes\java\main";killthefrizz%%"build\resources\main" \
@@ -76,33 +76,33 @@ java @"build\moddev\serverRunClasspath.txt" @"build\moddev\serverRunVmArgs.txt" 
 
 ---
 
-## 4. Аудит матрицы конфигураций: OFF vs SAFE
+## 4. Configuration Matrix Audit: OFF vs SAFE
 
-Бенчмарк-тесты сравнивают два строго контролируемых режима конфигурации, задаваемых через `/killthefrizz preset`:
+The benchmark suite compares two strictly controlled configuration modes set via `/killthefrizz preset`:
 
-| Параметр конфигурации | Конфигурация A — OFF (ванильный базовый уровень) | Конфигурация B — SAFE (оптимизированный кандидат) |
+| Configuration Parameter | Configuration A — OFF (Vanilla Baseline) | Configuration B — SAFE (Optimized Candidate) |
 |---|---|---|
-| **Действующее значение sleepingEnabled** | `false` | `true` |
-| **`IdleChecker.shouldSleep()`** | Немедленно возвращает `false` | Выполняет 4-стадийный конвейер с ранним выходом для бодрствующих |
-| **`MobMixin.serverAiStep()`** | Ванильный AI выполняется каждый тик (`ci.cancel()` не вызывается) | AI пропускается для спящих мобов (`ci.cancel()` вызывается) |
-| **`LivingEntityMixin.pushEntities()`** | Ванильное отталкивание выполняется каждый тик | Спящие мобы пропускают `pushEntities()` и взаимное отталкивание |
-| **Обработка cramming** | Ванильная проверка каждый тик со случайным уроном 25% | Растянутая на 16 тиков проверка для спящих; ванильная для бодрствующих |
-| **Радиус сна** | 48 блоков (игнорируется) | 64 блока |
-| **Интервал heartbeat** | 40 тиков (игнорируется) | 20 тиков |
-| **Чёрный список сущностей** | Villagers, Golems, Bosses, Vex | Villagers, Golems, Bosses, Vex |
-| **Диагностический профилировщик (`KtfProfiler`)** | Активен (записывает тайминги ванильного исполнения) | Активен (записывает тайминги оптимизированного исполнения) |
+| **Effective `sleepingEnabled`** | `false` | `true` |
+| **`IdleChecker.shouldSleep()`** | Immediately returns `false` | Executes 4-stage pipeline with awake early-exit |
+| **`MobMixin.serverAiStep()`** | Vanilla AI runs every tick (`ci.cancel()` never called) | AI skipped for sleeping mobs (`ci.cancel()` called) |
+| **`LivingEntityMixin.pushEntities()`** | Vanilla pushing runs every tick | Sleeping mobs skip `pushEntities()` and mutual pushing |
+| **Cramming Handling** | Vanilla check every tick with 25% random damage | Staggered 16-tick check for sleeping; vanilla for awake |
+| **Sleep Radius** | 48 blocks (ignored) | 64 blocks |
+| **Heartbeat Interval** | 40 ticks (ignored) | 20 ticks |
+| **Entity Blacklist** | Villagers, Golems, Bosses, Vex | Villagers, Golems, Bosses, Vex |
+| **Diagnostic Profiler (`KtfProfiler`)** | Active (records vanilla execution timings) | Active (records optimized execution timings) |
 
 ---
 
-## 5. Инвентаризация сохранённых артефактов
+## 5. Preserved Artifacts Inventory
 
-Следующие исторические отчёты и файлы телеметрии были каталогизированы и подтверждены как неповреждённые в корне репозитория и в `results/`:
-- `PHASE_7_2_*.md` (Фаза 7.2: автоматизация, протокол и тесты)
-- `PHASE_7_4_*.md` (Фаза 7.4: архитектура, дизайн бенчмарка, риски и карта миксинов)
-- `PHASE_7_6_1_*.md` (Фаза 7.6.1: валидация среды исполнения и бенчмарк накладных расходов)
-- `PHASE_7_7_1_*.md` (Фаза 7.7.1: реализация, бенчмарк и аудиты целостности)
-- `PHASE_7_7_2_*.md` (Фаза 7.7.2: отчёты по базовому уровню, узким местам и бенчмарку)
-- `PHASE_7_7_3_*.md` (Фаза 7.7.3: результаты геймплея, отчёт о регрессиях и план тестирования)
+The following historical reports and telemetry files were cataloged and verified intact in the repository root and `results/`:
+- `PHASE_7_2_*.md` (Phase 7.2: automation, protocol, and tests)
+- `PHASE_7_4_*.md` (Phase 7.4: architecture, benchmark design, risks, and mixin map)
+- `PHASE_7_6_1_*.md` (Phase 7.6.1: runtime validation and overhead benchmark)
+- `PHASE_7_7_1_*.md` (Phase 7.7.1: implementation, benchmark, and integrity audits)
+- `PHASE_7_7_2_*.md` (Phase 7.7.2: baseline, bottleneck, and benchmark reports)
+- `PHASE_7_7_3_*.md` (Phase 7.7.3: gameplay results, regression report, and test plan)
 - `results/phase_7_7_1_benchmark_results.json`
 - `results/phase_7_7_2_runtime_results.json`
 - `results/phase_7_7_2_step5_results.json`
@@ -111,11 +111,11 @@ java @"build\moddev\serverRunClasspath.txt" @"build\moddev\serverRunVmArgs.txt" 
 
 ---
 
-## 6. Контрольный список критериев приёмки
+## 6. Acceptance Criteria Checklist
 
-- [x] Среда исполнения полностью задокументирована.
-- [x] Различия конфигураций OFF и SAFE идентифицированы и подтверждены.
-- [x] Существующие бенчмарк-артефакты и неотслеживаемые файлы сохранены.
-- [x] В ходе данной подфазы не выполнено ни одной модификации production-исходного кода.
+- [x] Runtime environment fully documented.
+- [x] Configuration differences between OFF and SAFE identified and verified.
+- [x] Existing benchmark artifacts and untracked files preserved.
+- [x] Zero production source code modifications performed during this subphase.
 
-**Статус подфазы 7.8.1: PASSED.** Переход к подфазе 7.8.2.
+**Subphase 7.8.1 Status: PASSED.** Proceeding to Subphase 7.8.2.

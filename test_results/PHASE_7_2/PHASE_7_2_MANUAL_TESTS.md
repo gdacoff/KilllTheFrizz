@@ -1,213 +1,213 @@
-# Фаза 7.2 — Руководство по ручному тестированию в игре (9 сценариев)
+# Phase 7.2 — In-Game Manual Testing Guide (9 Scenarios)
 
-**Проект:** KilllTheFrizz  
-**Модуль:** `SleepingEntities` (Phase 7.1 Hardened)  
-**Инструмент:** Выделенный сервер `test-environment/server/`  
+**Project:** KilllTheFrizz  
+**Module:** `SleepingEntities` (Phase 7.1 Hardened)  
+**Tool:** Dedicated server `test-environment/server/`  
 
-В данном документе приведено пошаговое руководство по ручной проверке 9 критических сценариев игровой логики Minecraft. Ни один сценарий не считается пройденным («PASS»), пока он не проверен на практике в запущенном клиенте/сервере.
-
----
-
-## Сценарий 1: Natural Despawn (Естественный деспавн)
-
-### Начальные условия:
-- Время: полночь (`/time set midnight`), сложность Hard (`/difficulty hard`), отключен естественный спавн (`/gamerule doMobSpawning false`).
-- Режим мода: `SAFE` (`/killthefrizz preset SAFE`).
-
-### Порядок действий:
-1. Установите игрока на точку `0, 65, 0`.
-2. Заспавните 3 группы враждебных зомби без бирок:
-   - **Группа 1 (дистанция 20 блоков):** `/summon zombie 0 65 20 {PersistenceRequired:0b}`
-   - **Группа 2 (дистанция 45 блоков):** `/summon zombie 0 65 45 {PersistenceRequired:0b}` и еще 2 зомби на `5 65 45` и `-5 65 45`.
-   - **Группа 3 (дистанция 140 блоков):** `/summon zombie 0 65 140 {PersistenceRequired:0b}`
-3. Наблюдайте в течение 60 секунд (1200 тиков).
-
-### Ожидаемое ванильное поведение:
-- Группа 3 (> 128 блоков): деспавнится мгновенно на следующем тике.
-- Группа 2 (45 блоков): находится в зоне вероятностного деспавна (> 32 блоков). Каждые 20 тиков `noActionTime` инкрементируется в `MobMixin`. При `noActionTime > 600` включается шанс деспавна 1/800 за тик. Все зомби группы 2 обязаны деспавниться в диапазоне 800–2400 тиков.
-- Группа 1 (20 блоков): находится в зоне < 32 блоков, зомби не деспавнятся.
-
-### Что фиксируется:
-- Команда проверки: `/execute if entity @e[type=zombie]`.
-- Счётчик `/killthefrizz stats` (должен расти `Skipped AI ticks` пока зомби группы 2 были живы).
-
-### Критерий:
-- **PASS:** Зомби на 140 блоках исчез сразу; зомби на 45 блоках исчезли в течение 1–2 минут; зомби на 20 блоках остался жив.
-- **FAIL:** Зомби на 45 блоках не деспавнятся после 3000 тиков (баг заморозки `noActionTime`).
+This document provides a step-by-step guide for manually verifying 9 critical Minecraft game-logic scenarios. No scenario is marked as passed ("PASS") until it is verified in practice on a running client/server.
 
 ---
 
-## Сценарий 2: Player Proximity Wakeup (Пробуждение по приближению)
+## Scenario 1: Natural Despawn
 
-### Начальные условия:
-- Игрок стоит на `0, 65, 0`. Режим `SAFE`.
-- В точке `0, 65, 25` заспавнено 10 коров (`PersistenceRequired:1b`).
-- Дистанция 25 блоков > `sleepRadius` (16 блоков).
+### Initial Conditions:
+- Time: midnight (`/time set midnight`), difficulty Hard (`/difficulty hard`), natural spawning disabled (`/gamerule doMobSpawning false`).
+- Mod mode: `SAFE` (`/killthefrizz preset SAFE`).
 
-### Порядок действий:
-1. Проверьте сон: `/killthefrizz stats` -> `Sleeping entities (last published)` показывает 10.
-2. Игрок подходит к коровам на координаты `0, 65, 12` (дистанция 13 блоков < 16).
-3. Проверьте пробуждение.
+### Procedure:
+1. Place the player at `0, 65, 0`.
+2. Spawn 3 groups of hostile zombies without name tags:
+   - **Group 1 (distance 20 blocks):** `/summon zombie 0 65 20 {PersistenceRequired:0b}`
+   - **Group 2 (distance 45 blocks):** `/summon zombie 0 65 45 {PersistenceRequired:0b}` and 2 more zombies at `5 65 45` and `-5 65 45`.
+   - **Group 3 (distance 140 blocks):** `/summon zombie 0 65 140 {PersistenceRequired:0b}`
+3. Observe for 60 seconds (1200 ticks).
 
-### Ожидаемое ванильное поведение:
-- Коровы мгновенно пробуждаются при пересечении 16-блочной границы, возобновляют движение головой и анимации.
+### Expected Vanilla Behavior:
+- Group 3 (> 128 blocks): despawns immediately on the next tick.
+- Group 2 (45 blocks): within the probabilistic despawn zone (> 32 blocks). Every tick `noActionTime` is incremented in `MobMixin`. Once `noActionTime > 600`, a 1/800 per-tick despawn chance engages. All Group 2 zombies should despawn within 800–2400 ticks.
+- Group 1 (20 blocks): within < 32 blocks, zombies do not despawn.
 
-### Что фиксируется:
-- В `/killthefrizz stats` значение `Sleeping entities (current tick)` падает до `0`.
-- В блоке `Top idle rejection reasons` быстро растет показатель `PLAYER_NEARBY`.
+### What to Record:
+- Check command: `/execute if entity @e[type=zombie]`.
+- `/killthefrizz stats` counter (`Skipped AI ticks` should increase while Group 2 zombies are alive).
 
-### Критерий:
-- **PASS:** Все 10 коров активны, `PLAYER_NEARBY` увеличивается на 10 каждый тик пока игрок рядом.
-- **FAIL:** Коровы остаются спящими на дистанции ближе 16 блоков.
-
----
-
-## Сценарий 3: Navigation Wakeup (Пробуждение по навигации)
-
-### Начальные условия:
-- Коровы спят на дистанции 25 блоков от игрока.
-
-### Порядок действий:
-1. Игрок берет в основную руку пшеницу (wheat) и удерживает её.
-2. Коровы замечают пищу и строят путь к игроку.
-
-### Ожидаемое ванильное поведение:
-- Благодаря проверке `!mob.getNavigation().isDone()` в Tier 1 спящий моб пробуждается **в тот же тик**, когда навигатор сформировал путь к пшенице.
-- Коровы начинают идти к игроку немедленно, без 1-секундной задержки (лага реакции).
-
-### Что фиксируется:
-- Реакция мобов на появление пшеницы.
-- Появление причины отказа `NAVIGATING` в `/killthefrizz stats`.
-
-### Критерий:
-- **PASS:** Коровы идут к пшенице плавно и мгновенно.
-- **FAIL:** Задержка в 1–20 тиков перед стартом движения к пшенице.
+### Criteria:
+- **PASS:** Zombie at 140 blocks disappears immediately; zombies at 45 blocks disappear within 1–2 minutes; zombie at 20 blocks remains alive.
+- **FAIL:** Zombies at 45 blocks do not despawn after 3000 ticks (`noActionTime` freeze bug).
 
 ---
 
-## Сценарий 4: Explosion Wakeup (Пробуждение по взрыву)
+## Scenario 2: Player Proximity Wakeup
 
-### Начальные условия:
-- 5 коров спят в загоне на координатах `0, 65, 25`.
-- В точке `4, 65, 25` размещается TNT.
+### Initial Conditions:
+- Player stands at `0, 65, 0`. Mode `SAFE`.
+- 10 cows (`PersistenceRequired:1b`) spawned at `0, 65, 25`.
+- Distance 25 blocks > `sleepRadius` (16 blocks).
 
-### Порядок действий:
-1. Активируйте TNT: `/summon tnt 4 65 25 {Fuse:20}`.
-2. Наблюдайте детонацию взрыва.
+### Procedure:
+1. Verify sleep: `/killthefrizz stats` -> `Sleeping entities (last published)` shows 10.
+2. Player approaches cows to `0, 65, 12` (distance 13 blocks < 16).
+3. Verify wakeup.
 
-### Ожидаемое ванильное поведение:
-- Событие `ExplosionEvent.Detonate` вычисляет охватывающий AABB `[0, 32]`.
-- Все мобы получают принудительное пробуждение `wakeUp(mob, 40)`.
-- Коровы паникуют, издают звуки страха и бегут в разные стороны.
+### Expected Vanilla Behavior:
+- Cows wake up immediately upon crossing the 16-block boundary and resume head movement and animations.
 
-### Что фиксируется:
-- Счётчик `FORCE_AWAKE` в `/killthefrizz stats`.
-- Паническое поведение мобов в течение минимум 40 тиков (2 секунды).
+### What to Record:
+- In `/killthefrizz stats`, `Sleeping entities (current tick)` drops to `0`.
+- Under `Top idle rejection reasons`, `PLAYER_NEARBY` rises rapidly.
 
-### Критерий:
-- **PASS:** Все уцелевшие коровы в окрестности взрыва паникуют и бегут.
-- **FAIL:** Коровы застыли в сне сразу после взрыва.
+### Criteria:
+- **PASS:** All 10 cows are active, `PLAYER_NEARBY` increments by 10 each tick while the player is nearby.
+- **FAIL:** Cows remain asleep closer than 16 blocks.
 
 ---
 
-## Сценарий 5: Named Mob Persistence (Сохранение мобов с бирками)
+## Scenario 3: Navigation Wakeup
 
-### Начальные условия:
-- Игрок на `0, 65, 0`.
+### Initial Conditions:
+- Cows are sleeping 25 blocks away from the player.
 
-### Порядок действий:
-1. Спавним моба с биркой на дистанции 40 блоков:
+### Procedure:
+1. Player equips wheat in their main hand and holds it.
+2. Cows notice the food and pathfind toward the player.
+
+### Expected Vanilla Behavior:
+- Thanks to the `!mob.getNavigation().isDone()` check in Tier 1, a sleeping mob wakes up **on the exact tick** the navigator creates a path to the wheat.
+- Cows begin walking toward the player immediately without a 1-second reaction delay.
+
+### What to Record:
+- Mob reaction to holding wheat.
+- Appearance of the `NAVIGATING` rejection reason in `/killthefrizz stats`.
+
+### Criteria:
+- **PASS:** Cows walk toward the wheat smoothly and immediately.
+- **FAIL:** 1–20 tick delay before starting to move toward the wheat.
+
+---
+
+## Scenario 4: Explosion Wakeup
+
+### Initial Conditions:
+- 5 cows sleeping in a pen at `0, 65, 25`.
+- TNT placed at `4, 65, 25`.
+
+### Procedure:
+1. Ignite TNT: `/summon tnt 4 65 25 {Fuse:20}`.
+2. Observe detonation.
+
+### Expected Vanilla Behavior:
+- `ExplosionEvent.Detonate` computes a bounding AABB `[0, 32]`.
+- All mobs receive forced wakeup `wakeUp(mob, 40)`.
+- Cows panic, emit hurt/panic sounds, and scatter in all directions.
+
+### What to Record:
+- `FORCE_AWAKE` counter in `/killthefrizz stats`.
+- Panicked mob behavior for at least 40 ticks (2 seconds).
+
+### Criteria:
+- **PASS:** All surviving cows near the explosion panic and run.
+- **FAIL:** Cows remain frozen asleep immediately after the explosion.
+
+---
+
+## Scenario 5: Named Mob Persistence
+
+### Initial Conditions:
+- Player at `0, 65, 0`.
+
+### Procedure:
+1. Spawn a named mob at 40 blocks distance:
    ```text
    /summon zombie 0 65 40 {CustomName:'"TestBessie"',PersistenceRequired:0b}
    ```
-2. Проверяем, что зомби засыпает (удален от игрока > 16 блоков).
-3. Игрок телепортируется на 200 блоков: `/teleport @p 0 70 240`.
-4. Ожидаем 2000 тиков (100 секунд).
-5. Игрок возвращается: `/teleport @p 0 70 40`.
+2. Verify that the zombie falls asleep (distance from player > 16 blocks).
+3. Player teleports 200 blocks away: `/teleport @p 0 70 240`.
+4. Wait 2000 ticks (100 seconds).
+5. Player returns: `/teleport @p 0 70 40`.
 
-### Ожидаемое ванильное поведение:
-- Именной моб имеет иммунитет к деспавну в ваниле (`mob.hasCustomName()`).
-- Моб обязан оставаться на месте.
+### Expected Vanilla Behavior:
+- A named mob is immune to despawning in vanilla (`mob.hasCustomName()`).
+- The mob must remain in place.
 
-### Критерий:
-- **PASS:** `/execute if entity @e[name="TestBessie"]` возвращает `1`.
-- **FAIL:** Моб деспавнился.
-
----
-
-## Сценарий 6: Leashed Mob Protection (Защита привязанных мобов)
-
-### Начальные условия:
-- Забор на `0, 65, 20`.
-
-### Порядок действий:
-1. Спавним корову на `0, 65, 22` и привязываем её поводком (Lead) к забору.
-2. Игрок отходит на 30 блоков назад (`0, 65, -10`).
-3. Проверяем статус мода: `/killthefrizz stats`.
-
-### Ожидаемое ванильное поведение:
-- Проверка `mob.isLeashed()` на этапе Tier 1 исключает привязанного моба из сна.
-- Поводок не провисает сквозь землю, не рвется из-за рассинхронизации клиент-серверной физики.
-
-### Что фиксируется:
-- В причинах отказа `/killthefrizz stats` увеличивается `PASSENGER_OR_LEASHED`.
-
-### Критерий:
-- **PASS:** Привязанная корова никогда не спит, поводок стабилен.
-- **FAIL:** Корова уснула, поводок порвался или исчез.
+### Criteria:
+- **PASS:** `/execute if entity @e[name="TestBessie"]` returns `1`.
+- **FAIL:** The mob despawned.
 
 ---
 
-## Сценарий 7: PersistenceRequired Protection (Тег защиты от деспавна)
+## Scenario 6: Leashed Mob Protection
 
-### Начальные условия:
-- Враждебный моб со свойством `PersistenceRequired: 1b` на дистанции 50 блоков:
+### Initial Conditions:
+- Fence at `0, 65, 20`.
+
+### Procedure:
+1. Spawn a cow at `0, 65, 22` and attach it to the fence with a Lead.
+2. Player moves back 30 blocks (`0, 65, -10`).
+3. Check mod status: `/killthefrizz stats`.
+
+### Expected Vanilla Behavior:
+- The `mob.isLeashed()` check in Tier 1 excludes a leashed mob from sleeping.
+- The lead does not sag through the ground or snap due to client-server physics desync.
+
+### What to Record:
+- In `/killthefrizz stats` rejection reasons, `PASSENGER_OR_LEASHED` increments.
+
+### Criteria:
+- **PASS:** The leashed cow never sleeps, and the lead remains stable.
+- **FAIL:** The cow fell asleep, or the lead snapped/disappeared.
+
+---
+
+## Scenario 7: PersistenceRequired Protection
+
+### Initial Conditions:
+- Hostile mob with `PersistenceRequired: 1b` at 50 blocks distance:
   ```text
   /summon skeleton 0 65 50 {PersistenceRequired:1b}
   ```
 
-### Порядок действий:
-1. Убедитесь, что скелет засыпает (считаются `Skipped AI ticks`).
-2. Отойдите на 150 блоков, подождите 2000 тиков, вернитесь.
+### Procedure:
+1. Verify that the skeleton falls asleep (`Skipped AI ticks` increases).
+2. Move 150 blocks away, wait 2000 ticks, and return.
 
-### Ожидаемое ванильное поведение:
-- Скелет может спать для экономии MSPT, но деспавн блокируется флагом `persistenceRequired`.
+### Expected Vanilla Behavior:
+- The skeleton may sleep to save MSPT, but despawning is blocked by the `persistenceRequired` flag.
 
-### Критерий:
-- **PASS:** Скелет на месте после возвращения.
-- **FAIL:** Скелет исчез.
-
----
-
-## Сценарий 8: Dimension Change (Переход через портал)
-
-### Порядок действий:
-1. Постройте портал в Нижний мир.
-2. Затолкните спящую сущность (или овцу/корову) в портал.
-3. Пройдите через портал вслед за ней.
-
-### Ожидаемое ванильное поведение:
-- Моб корректно появляется в Nether, таймеры пробуждения инициализируются заново, сервер не вылетает с `NullPointerException` или `ConcurrentModificationException`.
-
-### Критерий:
-- **PASS:** Моб обнаружен в Nether, сервер стабилен.
-- **FAIL:** Краш сервера или исчезновение сущности в лимбо.
+### Criteria:
+- **PASS:** Skeleton is still present upon return.
+- **FAIL:** Skeleton disappeared.
 
 ---
 
-## Сценарий 9: Third-party AI / Blacklist Invariant (Изоляция боссов и сторонних модов)
+## Scenario 8: Dimension Change
 
-### Порядок действий:
-1. Заспавните Вардена или Визера на дистанции 40 блоков:
+### Procedure:
+1. Build a Nether portal.
+2. Push a sleeping entity (e.g., sheep or cow) into the portal.
+3. Follow it through the portal.
+
+### Expected Vanilla Behavior:
+- The mob appears properly in the Nether, wakeup timers re-initialize cleanly, and the server does not crash with `NullPointerException` or `ConcurrentModificationException`.
+
+### Criteria:
+- **PASS:** Mob is found in the Nether, server remains stable.
+- **FAIL:** Server crash or entity lost in limbo.
+
+---
+
+## Scenario 9: Third-party AI / Blacklist Invariant (Boss & Third-Party Mob Isolation)
+
+### Procedure:
+1. Spawn a Warden or Wither at 40 blocks distance:
    ```text
    /summon warden 0 65 40
    ```
-2. Проверьте `/killthefrizz stats`.
+2. Check `/killthefrizz stats`.
 
-### Ожидаемое ванильное поведение:
-- Сущность заблокирована по блэклисту (`entityBlacklist`) либо по неймспейсу (для сторонних модов).
-- В статистике растет счётчик `BLACKLISTED`.
+### Expected Vanilla Behavior:
+- The entity is blocked by the blacklist (`entityBlacklist`) or by namespace (for third-party mods).
+- In stats, the `BLACKLISTED` counter increments.
 
-### Критерий:
-- **PASS:** Босс не засыпает, ищет цель, счётчик `BLACKLISTED` инкрементируется.
-- **FAIL:** Босс заснул и не реагирует на окружение.
+### Criteria:
+- **PASS:** Boss does not fall asleep, seeks targets, and `BLACKLISTED` increments.
+- **FAIL:** Boss fell asleep and fails to react to surroundings.

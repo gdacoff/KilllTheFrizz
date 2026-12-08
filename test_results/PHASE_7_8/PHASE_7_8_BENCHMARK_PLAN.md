@@ -1,129 +1,129 @@
-# Фаза 7.8 — План контролируемого бенчмарка и регрессионный шлюз
+# Phase 7.8 — Controlled Benchmark Plan and Regression Gate
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-02  
-**Статус:** УТВЕРЖДЕНО / В ИСПОЛНЕНИИ
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-02  
+**Status:** APPROVED / IN EXECUTION
 
 ---
 
-## 1. Цель и область применения
+## 1. Purpose and Scope
 
-Цель Фазы 7.8 — провести статистически строгую контролируемую оценку производительности завершённой оптимизации SleepingEntities (Фаза 7.7.1 «Оптимизация горячего пути бодрствующих сущностей» и Фаза 7.7.2 «Отложенная обработка толкания спящих сущностей»).
+The purpose of Phase 7.8 is to conduct a statistically rigorous controlled performance evaluation of the completed SleepingEntities optimization (Phase 7.7.1 *Awake Entity Hot Path Optimization* and Phase 7.7.2 *Sleeping Entity Push Deferral*).
 
-Данная оценка позволит:
-1. Определить, воспроизводимы ли наблюдаемые улучшения производительности по результатам нескольких независимых прогонов.
-2. Количественно оценить точное снижение задержки на плотных, смешанных и контрольных нагрузках.
-3. Подтвердить, что неспящие сущности и контрольные нагрузки не несут сколь-либо значимых издержек производительности.
-4. Установить следующее доминирующее узкое место на стороне сервера на основе измеренных эмпирических данных профайлера.
-
----
-
-## 2. Строгие ограничения и изоляция окружения
-
-- **Нулевые изменения production-исходников:** никаких изменений production-кода на протяжении данной фазы бенчмарка.
-- **Защита состояния Git:** строго никаких коммитов, пушей, ребейзов и деструктивных действий git.
-- **Сохранность файлов:** сохранить все существующие наборы данных бенчмарка, отчёты и неотслеживаемый файл `хуйня_для_педиков.md`.
-- **Изоляция стенда:** выполнение строго ограничено `test-environment/server`, запускаемым на локально скомпилированных классах.
-- **Целостность данных:** никаких сфабрикованных метрик; чёткое разграничение измеренных значений и оценок.
+This evaluation will:
+1. Determine whether observed performance gains are reproducible across multiple independent runs.
+2. Quantify exact latency reductions across dense, mixed, and control workloads.
+3. Verify that non-sleeping entities and control workloads incur no meaningful performance overhead.
+4. Establish the next dominant server-side bottleneck based on measured empirical profiler data.
 
 ---
 
-## 3. Спецификации тестового окружения
+## 2. Strict Constraints and Environment Isolation
 
-| Параметр | Спецификация |
+- **Zero Production Source Changes:** No modifications to production code throughout this benchmark phase.
+- **Git State Protection:** Strictly no commits, pushes, rebases, or destructive git operations.
+- **File Preservation:** Preserve all existing benchmark datasets, reports, and the untracked user markdown artifact (Cyrillic filename).
+- **Testbed Isolation:** Execution strictly confined to `test-environment/server` running against locally compiled classes.
+- **Data Integrity:** No fabricated metrics; clear separation between measured values and estimates.
+
+---
+
+## 3. Test Environment Specifications
+
+| Parameter | Specification |
 |---|---|
-| **Версия Minecraft** | 1.21.1 |
-| **Версия NeoForge** | 21.1.265 |
-| **Среда выполнения Java** | Eclipse Temurin 21.0.6+7-LTS (64-битная Server VM) |
-| **Аргументы JVM** | `-Xms4G -Xmx4G -XX:+UseG1GC` |
-| **Окружение модов** | KillTheFrizz (development-сборка) + Spark 1.10.124 |
-| **Условия мира** | `doDaylightCycle false` (время 6000), `doWeatherCycle false`, `doMobSpawning false` |
-| **Форс-загрузка чанков** | Предварительно сгенерированные и форс-загруженные `[-48, -48]` — `[48, 48]` |
-| **Инструментарий измерений**| Spark 1.10.124 (`spark health`, `spark gc`) + `KtfProfiler` (наносекундная телеметрия) |
+| **Minecraft Version** | 1.21.1 |
+| **NeoForge Version** | 21.1.265 |
+| **Java Runtime** | Eclipse Temurin 21.0.6+7-LTS (64-Bit Server VM) |
+| **JVM Arguments** | `-Xms4G -Xmx4G -XX:+UseG1GC` |
+| **Mod Environment** | KillTheFrizz (development build) + Spark 1.10.124 |
+| **World Conditions** | `doDaylightCycle false` (time 6000), `doWeatherCycle false`, `doMobSpawning false` |
+| **Force-Loaded Chunks** | Pre-generated and force-loaded `[-48, -48]` to `[48, 48]` |
+| **Measurement Tooling** | Spark 1.10.124 (`spark health`, `spark gc`) + `KtfProfiler` (nanosecond telemetry) |
 
 ---
 
-## 4. Конфигурации бенчмарка
+## 4. Benchmark Configurations
 
-### Конфигурация A — OFF (ванильный базовый уровень)
-- **Команда:** `killthefrizz preset OFF`
-- **Действующая конфигурация:** `EffectiveServer.sleepingEnabled = false`.
-- **Поведение:**
-  - `MobMixin.serverAiStep()` выполняет ванильный AI каждый тик (`ci.cancel()` никогда не вызывается).
-  - `LivingEntityMixin.pushEntities()` выполняет ванильную логику толкания каждый тик.
-  - `ktf$wasSleeping` безусловно равен `false`.
-  - `KtfProfiler` остаётся активным для сбора задержек и счётчиков вызовов ванильного базового уровня.
+### Configuration A — OFF (Vanilla Baseline)
+- **Command:** `killthefrizz preset OFF`
+- **Effective Config:** `EffectiveServer.sleepingEnabled = false`.
+- **Behavior:**
+  - `MobMixin.serverAiStep()` executes vanilla AI every tick (`ci.cancel()` never invoked).
+  - `LivingEntityMixin.pushEntities()` executes vanilla push logic every tick.
+  - `ktf$wasSleeping` is unconditionally `false`.
+  - `KtfProfiler` remains active to capture vanilla baseline latencies and call counts.
 
-### Конфигурация B — SAFE (оптимизированный кандидат)
-- **Команда:** `killthefrizz preset SAFE`
-- **Действующая конфигурация:** `EffectiveServer.sleepingEnabled = true`, `sleepRadius = 64`, `heartbeatTicks = 20`.
-- **Поведение:**
-  - Ранний выход `IdleChecker.shouldSleep()` активен для бодрствующих сущностей (`((tickCount + id) & 15) == 0`).
-  - Отложенная обработка толкания в `LivingEntityMixin.pushEntities()` активна для спящих сущностей (`ktf$wasSleeping == true`).
-  - Рассредоточенная проверка скученности сущностей (`& 15 == 0`) активна.
-
----
-
-## 5. Сценарии бенчмарка
-
-### Сценарий A — Плотная популяция пассивных сущностей (250 коров в загоне)
-- **Геометрия:** стеклянное ограждение 16x16 с центром в `[0, 65, 0]`.
-- **Сущности:** 250 взрослых коров (`Age: 0`, `PersistenceRequired: 1b`).
-- **Цель:** измерить долю спящих, снижение задержки толкания и улучшение MSPT в условиях высокоплотных коллизий.
-
-### Сценарий B — Смешанная популяция сущностей (200 смешанных мобов)
-- **Геометрия:** пастбище 24x24 с центром в `[0, 65, 36]`.
-- **Сущности:** 
-  - 40 коров (пассивные, допускают сон)
-  - 40 овец (пассивные, допускают сон)
-  - 40 свиней (пассивные, допускают сон)
-  - 40 кур (пассивные, допускают сон)
-  - 40 жителей (AI активен, в чёрном списке для сна)
-- **Цель:** измерить влияние на производительность реалистичных ферм с одновременным наличием спящих и бодрствующих сущностей; убедиться, что неспящие сущности не вызывают регрессий.
-
-### Сценарий C — Контрольный сценарий (100 разбросанных бродячих коров)
-- **Геометрия:** большое открытое поле `[-48, -48]` — `[48, 48]`.
-- **Сущности:** 100 взрослых коров, разбросанных по местности.
-- **Цель:** коровы непрерывно бродят с активной навигацией (`RandomStrollGoal`), что даёт 0% доли сна. Проверяет, что оптимизация вносит пренебрежимо малые накладные расходы, когда мобы не могут спать.
+### Configuration B — SAFE (Optimized Candidate)
+- **Command:** `killthefrizz preset SAFE`
+- **Effective Config:** `EffectiveServer.sleepingEnabled = true`, `sleepRadius = 64`, `heartbeatTicks = 20`.
+- **Behavior:**
+  - `IdleChecker.shouldSleep()` awake early-exit active (`((tickCount + id) & 15) == 0`).
+  - Deferred push handling in `LivingEntityMixin.pushEntities()` active for sleeping entities (`ktf$wasSleeping == true`).
+  - Staggered entity cramming check (`& 15 == 0`) active.
 
 ---
 
-## 6. Протокол измерений и статистическая строгость
+## 5. Benchmark Scenarios
 
-1. **Повторения:** ровно **5 независимых повторений** на конфигурацию на сценарий (10 прогонов на сценарий, 30 прогонов всего).
-2. **Порядок выполнения:** чередующийся порядок A/B для устранения систематического временного смещения:
+### Scenario A — Dense Passive Population (250 Cows in Pen)
+- **Geometry:** 16x16 glass enclosure centered at `[0, 65, 0]`.
+- **Entities:** 250 adult cows (`Age: 0`, `PersistenceRequired: 1b`).
+- **Objective:** Measure sleeping ratio, push latency reduction, and MSPT improvement under high-density collision pressure.
+
+### Scenario B — Mixed Entity Population (200 Mixed Mobs)
+- **Geometry:** 24x24 pasture centered at `[0, 65, 36]`.
+- **Entities:** 
+  - 40 cows (passive, sleep-eligible)
+  - 40 sheep (passive, sleep-eligible)
+  - 40 pigs (passive, sleep-eligible)
+  - 40 chickens (passive, sleep-eligible)
+  - 40 villagers (AI active, blacklisted from sleep)
+- **Objective:** Measure performance impact on realistic farms containing both sleeping and awake entities concurrently; verify that non-sleeping entities cause no regressions.
+
+### Scenario C — Control Scenario (100 Scattered Wandering Cows)
+- **Geometry:** Large open field `[-48, -48]` to `[48, 48]`.
+- **Entities:** 100 adult cows scattered across the terrain.
+- **Objective:** Cows wander continuously with active navigation (`RandomStrollGoal`), yielding a 0% sleep rate. Verifies that the optimization introduces negligible overhead when mobs cannot sleep.
+
+---
+
+## 6. Measurement Protocol and Statistical Rigor
+
+1. **Replications:** Exactly **5 independent replications** per configuration per scenario (10 runs per scenario, 30 runs total).
+2. **Execution Order:** Alternating A/B order to eliminate systematic temporal bias:
    $$\text{A}_1 \rightarrow \text{B}_1 \rightarrow \text{A}_2 \rightarrow \text{B}_2 \rightarrow \text{A}_3 \rightarrow \text{B}_3 \rightarrow \text{A}_4 \rightarrow \text{B}_4 \rightarrow \text{A}_5 \rightarrow \text{B}_5$$
-3. **Прогрев JIT:** 60-секундный / 1 200-тиковый прогрев JIT C2 перед записью каждого сценария.
-4. **Длительность записи:** 50 секунд (~1 000 записанных тиков) на повторение.
-5. **Восстановление состояния:** чистая очистка сущностей (`kill @e[type=!player]`) и детерминированный респавн между каждым сценарием.
+3. **JIT Warmup:** 60-second / 1,200-tick JIT C2 warmup prior to recording each scenario.
+4. **Recording Duration:** 50 seconds (~1,000 recorded ticks) per replication.
+5. **State Recovery:** Clean entity purge (`kill @e[type=!player]`) and deterministic respawn between each scenario.
 
 ---
 
-## 7. Отслеживаемые метрики и ограничения профайлера
+## 7. Tracked Metrics and Profiler Limitations
 
-### Собираемые метрики:
-- **Тайминг серверного тика (Spark):**
-  - Медианный MSPT (мс)
-  - P95 MSPT (мс)
-  - Максимальный MSPT (мс)
-  - Загрузка CPU процесса (%)
-- **Наносекундная телеметрия на уровне методов (`KtfProfiler`):**
-  - `serverAiStep()`: суммарная длительность (мс), средняя задержка (нс), число вызовов.
-  - `pushEntities()`: суммарная длительность (мс), средняя задержка (нс), число вызовов.
-  - `IdleChecker.shouldSleep()`: суммарная длительность (мс), средняя задержка (нс), число вызовов.
-  - Пропущенные вызовы AI: количество и процент от общего числа возможностей AI.
-- **Счётчики популяции сущностей:** начальные и послепрогонные значения.
+### Collected Metrics:
+- **Server Tick Timing (Spark):**
+  - Median MSPT (ms)
+  - P95 MSPT (ms)
+  - Max MSPT (ms)
+  - Process CPU load (%)
+- **Method-Level Nanosecond Telemetry (`KtfProfiler`):**
+  - `serverAiStep()`: total duration (ms), average latency (ns), call count.
+  - `pushEntities()`: total duration (ms), average latency (ns), call count.
+  - `IdleChecker.shouldSleep()`: total duration (ms), average latency (ns), call count.
+  - Skipped AI calls: count and percentage of total AI opportunities.
+- **Entity Population Counts:** initial and post-run values.
 
-### Задокументированное ограничение профайлера:
-- **P99 MSPT:** установленный дистрибутив сервера Spark 1.10.124 сообщает `Tick durations (min/med/95%ile/max ms)` через стандартный неблокирующий канал телеметрии `/spark health`. Он не предоставляет отдельный P99-перцентиль в этом представлении без запуска интерактивного браузерного профиля сэмплирования. Согласно руководству Фазы 7.8, P99 явно фиксируется как **N/A (ограничение профайлера)**, а не вычисляется посредством необоснованной интерполяции.
+### Documented Profiler Limitation:
+- **P99 MSPT:** The installed Spark 1.10.124 server distribution reports `Tick durations (min/med/95%ile/max ms)` over the standard non-blocking `/spark health` telemetry channel. It does not expose a separate P99 percentile in that view without initiating an interactive browser sampling profile. Per Phase 7.8 guidelines, P99 is explicitly recorded as **N/A (Profiler Limitation)** rather than estimated via unsupported interpolation.
 
 ---
 
-## 8. Критерии прохождения
+## 8. Pass Criteria
 
-- **PASS:** оптимизация демонстрирует воспроизводимое снижение MSPT (>5%) в сценариях A и B, с дельтой накладных расходов <1% в контрольном сценарии C и нулевыми игровыми регрессиями.
-- **PASS WITH LIMITATIONS:** наблюдаются положительные улучшения, но отдельные нагрузки показывают высокую дисперсию.
-- **INCONCLUSIVE:** шум измерений маскирует дельту.
-- **FAIL:** обнаружена регрессия производительности в любом сценарии.
+- **PASS:** optimization demonstrates reproducible MSPT reduction (>5%) across Scenarios A and B, with <1% overhead delta in Control Scenario C and zero gameplay regressions.
+- **PASS WITH LIMITATIONS:** positive improvements observed, but individual workloads exhibit high variance.
+- **INCONCLUSIVE:** measurement noise masks the delta.
+- **FAIL:** performance regression detected in any scenario.

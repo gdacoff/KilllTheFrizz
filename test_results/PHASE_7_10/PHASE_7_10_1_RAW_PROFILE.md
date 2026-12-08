@@ -1,13 +1,13 @@
-# Фаза 7.10.1 — Необработанные данные захвата профилировщика
+# Phase 7.10.1 — Raw Profiler Capture Data
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Исходные данные:** `results/phase_7_10_1_baseline.json`  
-**Инструментарий:** Spark Profiler + KtfProfiler (высокоточные наносекундные таймеры JVM)  
+**Source Data:** `results/phase_7_10_1_baseline.json`  
+**Tooling:** Spark Profiler + KtfProfiler (high-precision JVM nanosecond timers)  
 
 ---
 
-## 1. Необработанные захваты рабочих нагрузок
+## 1. Raw Workload Captures
 
 ```json
 {

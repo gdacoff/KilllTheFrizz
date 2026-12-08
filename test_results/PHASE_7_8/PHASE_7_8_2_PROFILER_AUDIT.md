@@ -1,30 +1,30 @@
-# Фаза 7.8.2 — Аудит целостности профайлера и счётчиков
+# Phase 7.8.2 — Profiler and Counter Integrity Audit
 
-**Кампания:** Master Engineering Campaign (Фаза 7.8 → Фаза 7.9)  
-**Проект:** KilllTheFrizz  
+**Campaign:** Master Engineering Campaign (Phase 7.8 → Phase 7.9)  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-03  
-**Статус:** PASSED (Подфаза 7.8.2 завершена)
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-03  
+**Status:** PASSED (Subphase 7.8.2 Complete)
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-Проведён комплексный аудит исходного кода и байткода конвейера телеметрии в компонентах `KtfProfiler`, `KtfStats`, `SlowdownMonitor`, `MobMixin`, `LivingEntityMixin` и `IdleChecker`.
+A comprehensive source-code and bytecode audit was conducted on the telemetry pipeline across `KtfProfiler`, `KtfStats`, `SlowdownMonitor`, `MobMixin`, `LivingEntityMixin`, and `IdleChecker`.
 
-### Ключевые выводы:
-1. **Целостность вызовов:** Точки перехвата методов в `MobMixin` и `LivingEntityMixin` корректно различают выполненные и пропущенные вызовы без двойного учёта и утечек счётчиков.
-2. **Пути отменённого выполнения:** `ci.cancel()` в `MobMixin` полностью останавливает ванильную оценку AI-целей и инкремент деспавна в обход хуков возврата. Дизассемблированный байткод подтверждает, что отменённые вызовы не могут быть зарегистрированы как выполненный AI.
-3. **Изоляция отложенного push:** В `LivingEntityMixin` спящие сущности отменяют `pushEntities()` на `@At("HEAD")`, что предотвращает взвод `ktf$pushStartNanos` и строго исключает пропущенные push из `pushEntitiesCalls`.
-4. **Согласование расхождений счётчиков:** Соотношение между `idleCheckCalls`, `serverAiStepCalls` и `pushEntitiesCalls` строго определяется композицией типов сущностей:
-   - Для чисто `Mob`-популяций $\text{IdleCheck} - \text{Skipped AI} = \text{serverAiStep} = \text{pushEntities}$.
-   - Любое отклонение указывает на присутствие не-Mob живых сущностей (например, игроков, ArmorStands), выполняющих `pushEntities()`.
-5. **Профиль накладных расходов:** Измеренные накладные расходы профайлера составляют $\approx 0.02 \text{ ms/tick}$ ($0.04\%$ от бюджета тика в 50 ms), что гарантирует пренебрежимо малые искажения измерений.
+### Key Findings:
+1. **Invocation Integrity:** Method interception points in `MobMixin` and `LivingEntityMixin` cleanly distinguish executed and skipped invocations without double counting or counter leaks.
+2. **Cancelled Execution Paths:** `ci.cancel()` in `MobMixin` completely halts vanilla AI goal evaluation and despawn incrementation while bypassing return hooks. Disassembled bytecode confirms that cancelled invocations cannot be recorded as executed AI.
+3. **Deferred Push Isolation:** In `LivingEntityMixin`, sleeping entities cancel `pushEntities()` at `@At("HEAD")`, preventing `ktf$pushStartNanos` from being armed and strictly excluding skipped pushes from `pushEntitiesCalls`.
+4. **Counter Discrepancy Reconciliation:** The relationship between `idleCheckCalls`, `serverAiStepCalls`, and `pushEntitiesCalls` is strictly determined by entity-type composition:
+   - For pure `Mob` populations: $\text{IdleCheck} - \text{Skipped AI} = \text{serverAiStep} = \text{pushEntities}$.
+   - Any deviation indicates the presence of non-`Mob` living entities (e.g., players, ArmorStands) executing `pushEntities()`.
+5. **Overhead Profile:** Measured profiler overhead is $\approx 0.02 \text{ ms/tick}$ ($0.04\%$ of the 50 ms tick budget), ensuring negligible measurement distortion.
 
 ---
 
-## 2. Архитектура конвейера телеметрии и области действия счётчиков
+## 2. Telemetry Pipeline Architecture and Counter Scopes
 
 ```
                                Mob.serverAiStep()
@@ -59,25 +59,25 @@
                                            return                 (via RETURN hook)
 ```
 
-### Подробная таблица определений счётчиков
+### Detailed Counter Definition Table
 
-| Имя счётчика | Место хранения | Хук приёма | Область действия и семантическое определение |
+| Counter Name | Storage Location | Ingestion Hook | Scope and Semantic Definition |
 |---|---|---|---|
-| `idleCheckCalls` | `KtfProfiler` | `MobMixin.java` строка 48 | Количество вычислений `IdleChecker.shouldSleep()` для `Mob`. |
-| `idleCheckTotalNanos`| `KtfProfiler` | `MobMixin.java` строка 48 | Суммарное время в наносекундах реального времени, затраченное в `IdleChecker.shouldSleep()`. |
-| `serverAiStepCalls`| `KtfProfiler` | `MobMixin.java` строка 64 | Количество полных выполнений ванильного `Mob.serverAiStep()`. |
-| `serverAiStepTotalNanos`| `KtfProfiler` | `MobMixin.java` строка 64 | Суммарное время в наносекундах реального времени выполнения AI-целей и сенсоров моба. |
-| `skippedAiCalls` | `KtfProfiler` | `MobMixin.java` строка 53 | Количество отмен `serverAiStep()` (`ci.cancel()`) по причине сна. |
-| `pushEntitiesCalls`| `KtfProfiler` | `LivingEntityMixin.java` строка 59 | Количество выполнений цикла коллизий и push сущностей в `pushEntities()`. |
-| `pushEntitiesTotalNanos`| `KtfProfiler` | `LivingEntityMixin.java` строка 59 | Суммарное время в наносекундах реального времени, затраченное на запросы AABB и выполнение `doPush`. |
-| `CURRENT_TICK_SLEEPING`| `KtfStats` | `MobMixin.java` строка 56 | Количество спящих мобов в активном тике (сбрасывается каждый тик). |
-| `SKIPPED_AI_TICKS` | `KtfStats` | `MobMixin.java` строка 56 | Атомарный счётчик пропущенных AI-вызовов за всё время для `/killthefrizz stats`. |
+| `idleCheckCalls` | `KtfProfiler` | `MobMixin.java` line 48 | Number of `IdleChecker.shouldSleep()` evaluations for `Mob`. |
+| `idleCheckTotalNanos`| `KtfProfiler` | `MobMixin.java` line 48 | Total wall-clock nanoseconds spent inside `IdleChecker.shouldSleep()`. |
+| `serverAiStepCalls`| `KtfProfiler` | `MobMixin.java` line 64 | Number of full vanilla `Mob.serverAiStep()` executions. |
+| `serverAiStepTotalNanos`| `KtfProfiler` | `MobMixin.java` line 64 | Total wall-clock nanoseconds spent executing mob AI goals and sensors. |
+| `skippedAiCalls` | `KtfProfiler` | `MobMixin.java` line 53 | Number of `serverAiStep()` cancellations (`ci.cancel()`) due to sleep. |
+| `pushEntitiesCalls`| `KtfProfiler` | `LivingEntityMixin.java` line 59 | Number of entity collision and push loop executions in `pushEntities()`. |
+| `pushEntitiesTotalNanos`| `KtfProfiler` | `LivingEntityMixin.java` line 59 | Total wall-clock nanoseconds spent on AABB queries and `doPush` execution. |
+| `CURRENT_TICK_SLEEPING`| `KtfStats` | `MobMixin.java` line 56 | Number of sleeping mobs in the active tick (reset every tick). |
+| `SKIPPED_AI_TICKS` | `KtfStats` | `MobMixin.java` line 56 | All-time atomic counter of skipped AI calls for `/killthefrizz stats`. |
 
 ---
 
-## 3. Дизассемблирование и верификация байткода Mixin
+## 3. Mixin Bytecode Disassembly and Verification
 
-Для гарантии того, что отменённые вызовы никогда не регистрируются как выполненные, был проверен трансформированный байткод `Mob.serverAiStep()`:
+To guarantee that cancelled calls are never recorded as executed, the transformed bytecode of `Mob.serverAiStep()` was inspected:
 
 ```text
 // Decompiled synthetic bytecode: Mob.serverAiStep()
@@ -92,59 +92,60 @@ public void serverAiStep() {
 }
 ```
 
-### Инварианты байткода:
-1. Если `ci.isCancelled()` истинно:
-   - Выполнение переходит непосредственно к `RETURN`.
-   - `this.ktf$onServerAiStepReturn(ci)` НИКОГДА не выполняется.
-   - `this.ktf$aiStartNanos` не был взведён, что предотвращает любое повреждение временных меток на последующих тиках.
-2. Если внутри ванильного AI возникает необработанное исключение:
-   - Mixin `@At("RETURN")` не срабатывает.
-   - На следующем тике `ktf$onServerAiStep` явно сбрасывает `this.ktf$aiStartNanos = 0L`, устраняя ошибки «висящей» длительности.
+### Bytecode Invariants:
+1. If `ci.isCancelled()` is true:
+   - Execution branches directly to `RETURN`.
+   - `this.ktf$onServerAiStepReturn(ci)` is NEVER executed.
+   - `this.ktf$aiStartNanos` was never armed, preventing any timestamp corruption on subsequent ticks.
+2. If an unhandled exception occurs inside vanilla AI:
+   - Mixin `@At("RETURN")` does not fire.
+   - On the next tick, `ktf$onServerAiStep` explicitly resets `this.ktf$aiStartNanos = 0L`, eliminating dangling-duration errors.
 
 ---
 
-## 4. Согласование соотношений счётчиков
+## 4. Counter Ratio Reconciliation
 
-В предыдущих фазах кажущиеся расхождения между количествами вызовов вызывали путаницу. Настоящий аудит устанавливает точные математические тождества:
+In earlier phases, apparent discrepancies between call counts caused confusion. This audit establishes exact mathematical identities:
 
-### Тождество 1: Полное число вызовов AI
+### Identity 1: Total AI Opportunities
 $$\text{Total AI Opportunities} = \text{idleCheckCalls} = \text{serverAiStepCalls} + \text{skippedAiCalls}$$
-*Проверка:* Подтверждено в 100% прогонов бенчмарка с нулевым расхождением.
+*Verification:* Confirmed across 100% of benchmark runs with zero discrepancy.
 
-### Тождество 2: Вызовы push в чисто Mob-окружении
-Когда в замкнутом пространстве присутствуют только экземпляры `Mob` (например, 250 коров):
+### Identity 2: Push Calls in a Pure-Mob Environment
+When only `Mob` instances are present in an enclosed space (e.g., 250 cows):
 $$\text{pushEntitiesCalls} = \text{serverAiStepCalls} = \text{idleCheckCalls} - \text{skippedAiCalls}$$
-*Проверка:* В сценарии A, повтор 1:
+*Verification:* In Scenario A, Rep 1:
 - IdleCheck: 276,250
 - Skipped AI: 45,597
 - Executed AI: $276,250 - 45,597 = 230,653$
 - Executed Push: $230,653$
-- Расхождение: **0 (ноль)**.
+- Discrepancy: **0 (zero)**.
 
-### Тождество 3: Отклонения при гетерогенной популяции
-Если в мире присутствуют не-Mob живые сущности (игроки, Armor Stands, лодки с пассажирами):
+### Identity 3: Deviations Under Heterogeneous Populations
+If non-`Mob` living entities are present in the world (players, Armor Stands, passenger boats):
 $$\text{pushEntitiesCalls} = \text{serverAiStepCalls} + N_{\text{non-mob pushers}}$$
-*Правило аудита:* При аудите сценария B или живых миров необходимо учитывать не-Mob сущности, а не предполагать `pushEntitiesCalls == serverAiStepCalls`.
-
----
-## 5. Выявленные ограничения инструментирования
-
-1. **Отсутствие выделенного счётчика `skippedPushCalls`:**
-   - В настоящее время пропущенные вызовы push вычисляются как $\text{idleCheckCalls} - \text{pushEntitiesCalls}$.
-   - `KtfProfiler` не поддерживает переменную прямого счётчика `skippedPushCalls`.
-   - *Рекомендация:* Сохранять вычисление явным в отчётах сравнения и помечать как производное от верифицированных тождеств счётчиков.
-2. **Метрика P99 в Spark:**
-   - `/spark health` выдаёт `min/med/95%ile/max ms`. Он не выводит P99 в неблокирующем режиме команды.
-   - *Правило аудита:* P99 фиксируется как **N/A (Profiler Limitation)** во всей документации бенчмарков, а не оценивается.
+*Audit Rule:* When auditing Scenario B or live worlds, non-`Mob` entities must be accounted for rather than assuming `pushEntitiesCalls == serverAiStepCalls`.
 
 ---
 
-## 6. Контрольный список критериев приёмки
+## 5. Identified Instrumentation Limitations
 
-- [x] Конвейер измерений проверен на уровне исходного кода и байткода.
-- [x] Задокументированы значение и область действия каждого счётчика.
-- [x] Поведение при отмене доказано математически и экспериментально.
-- [x] Проверен учёт спящих и бодрствующих.
-- [x] Накладные расходы профилировщика подтверждены как приемлемые ($< 0.05\%$ от бюджета тика).
+1. **Absence of a Dedicated `skippedPushCalls` Counter:**
+   - Currently, skipped push calls are computed as $\text{idleCheckCalls} - \text{pushEntitiesCalls}$.
+   - `KtfProfiler` does not maintain a direct `skippedPushCalls` counter variable.
+   - *Recommendation:* Keep the computation explicit in comparison reports and mark it as derived from verified counter identities.
+2. **Spark P99 Metric:**
+   - `/spark health` outputs `min/med/95%ile/max ms`. It does not output P99 in non-blocking command mode.
+   - *Audit Rule:* P99 is recorded as **N/A (Profiler Limitation)** across all benchmark documentation rather than estimated.
 
-**Статус подфазы 7.8.2: ПРОЙДЕНА.** Переход к подфазе 7.8.3.
+---
+
+## 6. Acceptance Criteria Checklist
+
+- [x] Measurement pipeline verified at source and bytecode levels.
+- [x] Meaning and scope of every counter documented.
+- [x] Cancellation behavior proven mathematically and experimentally.
+- [x] Sleeping and awake accounting verified.
+- [x] Profiler overhead confirmed acceptable ($< 0.05\%$ of tick budget).
+
+**Subphase 7.8.2 Status: PASSED.** Proceeding to Subphase 7.8.3.

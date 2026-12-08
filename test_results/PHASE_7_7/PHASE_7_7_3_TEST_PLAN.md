@@ -1,63 +1,63 @@
-# Фаза 7.7.3 — План тестирования: регрессия игрового процесса и проверка совместимости
+# Phase 7.7.3 — Test Plan: Gameplay Regression and Compatibility Verification
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-02  
-**Статус:** ЧЕРНОВИК / В РАБОТЕ
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-02  
+**Status:** DRAFT / IN PROGRESS
 
 ---
 
-## 1. Цель и область применения
+## 1. Objective and Scope
 
-Цель фазы 7.7.3 — всесторонняя проверка поведения игрового процесса во время выполнения оптимизации **Sleeping Entity Push Deferral**, реализованной в фазе 7.7.2.
+The objective of Phase 7.7.3 is comprehensive verification of gameplay behavior during execution of the **Sleeping Entity Push Deferral** optimization implemented in Phase 7.7.2.
 
-Система спящих сущностей должна снижать объём вычислений в состоянии простоя, сохраняя при этом аутентичную динамику игрового процесса Minecraft 1.21.1, инварианты физики, взаимодействия мобов и механики выживания.
+The sleeping entity system must reduce idle computation while preserving authentic Minecraft 1.21.1 gameplay dynamics, physics invariants, mob interactions, and survival mechanics.
 
-### Ограничения и правила
-- СТРОГИЙ ЗАПРЕТ на изменения кода во время первичного аудита валидации.
-- Никаких git-коммитов и пушей.
-- Сохранение всех существующих результатов бенчмарков и пользовательских данных.
-- Выполнение исключительно в изолированном выделенном тестовом стенде `test-environment/server`.
-- Полная документация каждого сценария с эмпирическими наблюдениями сервера.
-
----
-
-## 2. Архитектура тестового окружения
-
-- **Серверный дистрибутив:** NeoForge 21.1.265 DevLaunch Dedicated Server (`test-environment/server/start_benchmark_server.bat`).
-- **Среда выполнения Java:** Eclipse Temurin JDK 21.0.6+7-LTS (64-bit).
-- **Аргументы JVM:** `-Xms4G -Xmx4G -XX:+UseG1GC`.
-- **Окружение модов:** KillTheFrizz (активная ветка `phase-7-core-sleepingentities`) + профилировщик Spark 1.10.124.
-- **Состояние мира:**
-  - `doDaylightCycle`: `false` (время установлено на 6000, полдень).
-  - `doWeatherCycle`: `false` (погода ясная).
-  - `doMobSpawning`: `false` (детерминированный контроль сущностей).
-  - `forceload`: активен на диапазоне координат от `[-48, -48]` до `[48, 48]`.
+### Constraints and Rules
+- STRICTLY NO code changes during the primary validation audit.
+- No git commits or pushes.
+- Preserve all existing benchmark results and user data.
+- Execute exclusively in the isolated dedicated test environment `test-environment/server`.
+- Full documentation of each scenario with empirical server observations.
 
 ---
 
-## 3. Тестовая матрица и протоколы проверки
+## 2. Test Environment Architecture
 
-| ID теста | Описание сценария | Действие / Стимул | Ожидаемый ванильный инвариант | Механизм проверки |
+- **Server Distribution:** NeoForge 21.1.265 DevLaunch Dedicated Server (`test-environment/server/start_benchmark_server.bat`).
+- **Java Runtime:** Eclipse Temurin JDK 21.0.6+7-LTS (64-bit).
+- **JVM Arguments:** `-Xms4G -Xmx4G -XX:+UseG1GC`.
+- **Mod Environment:** KillTheFrizz (active branch `phase-7-core-sleepingentities`) + Spark profiler 1.10.124.
+- **World State:**
+  - `doDaylightCycle`: `false` (time set to 6000, noon).
+  - `doWeatherCycle`: `false` (weather clear).
+  - `doMobSpawning`: `false` (deterministic entity control).
+  - `forceload`: active across coordinates `[-48, -48]` to `[48, 48]`.
+
+---
+
+## 3. Test Matrix and Verification Protocols
+
+| Test ID | Scenario Description | Action / Stimulus | Expected Vanilla Invariant | Verification Mechanism |
 |---|---|---|---|---|
-| **TM-01** | **Взаимодействие с игроком** | Игрок входит в спящую корову / толкает её; игрок атакует спящую корову | Толчок сообщает скорость > 0.03, пробуждая корову на следующем тике; атака вызывает `hurtTime > 0`, немедленно пробуждая корову | Дельта позиции, проверка скорости, регистрация пробуждения в `KtfProfiler` |
-| **TM-02** | **Коллизия бодрствующей и спящей сущности** | Бодрствующая движущаяся корова сталкивается с неподвижной спящей коровой | Движущаяся корова вызывает `pushEntities()`, `doPush` сообщает импульс спящей корове, пробуждая её на следующем тике | Захват события пробуждения, изменение траектории |
-| **TM-03** | **Динамика плотного ограждения** | 250 коров, запертых в стеклянном загоне 16x16 | Отсутствие постоянной заморозки или взаимоблокировок; коровы не проходят сквозь стены; MSPT остаётся ниже 10 мс | Длительность тика, проверки границ, стабильность количества сущностей |
-| **TM-04** | **Кормление животных и размножение** | Кормление 2 спящих коров пшеницей (`InLove > 0`) | `InLove > 0` запускает пробуждение на этапе 4; коровы прокладывают путь друг к другу, размножаются, порождают телёнка (`Age < 0`), телёнок остаётся бодрствующим | NBT `InLove`, `Age`, прирост количества сущностей (+1) |
-| **TM-05** | **Привязывание поводком и перетаскивание** | Привязывание спящего моба поводком к забору или движущемуся игроку | Мобы на поводке (`isLeashed() == true`) отклоняются на этапе 2; моб следует физике поводка без рывков | Проверка тега `Leash`, отслеживание скорости |
-| **TM-06** | **Перевозка в лодке и вагонетке** | Спящий моб садится в лодку или вагонетку | `isPassenger() == true` отклоняется на этапе 2; движение транспорта управляет движением сущности; сущность не спит внутри транспорта | Проверка `isPassenger()`, движение транспорта |
-| **TM-07A** | **Скучивание сущностей (включено)** | 30 коров в шахте 1x1 при `maxEntityCramming = 24` | Сущности сверх 24 получают урон от удушения при скучивании (6.0F), урон вызывает `hurtTime > 0`, пробуждая сущность | Снижение количества сущностей до 24, логи смертей в выводе сервера |
-| **TM-07B** | **Скучивание сущностей (отключено)** | 30 коров в шахте 1x1 при `maxEntityCramming = 0` | Нулевой урон от скучивания; нулевые избыточные пространственные запросы; мобы остаются живыми неограниченно долго | Количество сущностей остаётся ровно 30, отсутствие событий урона |
-| **TM-08** | **Сохранение мира и перезапуск** | Принудительное сохранение мира (`save-all flush`), остановка сервера, перезапуск | Сущности десериализуются с точными позициями, здоровьем и NBT; `ktf$wasSleeping` корректно пересчитывается при запуске | Логи запуска сервера, проверка сохранения сущностей |
-| **TM-09** | **Перенос через портал Нижнего мира** | Спящий моб, втолкнутый в активированный портал Нижнего мира | Моб переносится в измерение Нижнего мира (`dim -1`); устанавливается перезарядка портала; моб пробуждается во время и после переноса | Запрос измерения, теги портала |
-| **TM-10** | **Взрыв и внешний урон** | Призыв активированного TNT или крипера рядом со спящей коровой | Взрыв наносит урон и отбрасывание; корова мгновенно пробуждается от `hurtTime > 0` и скорости; запускается AI паники | Логи урона, выполнение цели паники |
+| **TM-01** | **Player Interaction** | Player walks into sleeping cow / pushes it; player attacks sleeping cow | Push imparts velocity > 0.03, waking cow on next tick; attack causes `hurtTime > 0`, waking cow immediately | Position delta, velocity check, wakeup registration in `KtfProfiler` |
+| **TM-02** | **Awake vs. Sleeping Entity Collision** | Awake moving cow collides with stationary sleeping cow | Moving cow runs `pushEntities()`, `doPush` imparts impulse to sleeping cow, waking it on next tick | Wakeup event capture, trajectory change |
+| **TM-03** | **Dense Enclosure Dynamics** | 250 cows enclosed in a 16x16 glass pen | No permanent freezes or deadlocks; cows do not clip through walls; MSPT stays under 10 ms | Tick duration, boundary checks, entity count stability |
+| **TM-04** | **Animal Feeding and Breeding** | Feeding 2 sleeping cows with wheat (`InLove > 0`) | `InLove > 0` triggers wakeup in Stage 4; cows pathfind to each other, breed, spawn a calf (`Age < 0`), calf stays awake | NBT `InLove`, `Age`, entity count increase (+1) |
+| **TM-05** | **Leash Attachment and Dragging** | Attaching a lead from a sleeping mob to a fence or moving player | Leashed mobs (`isLeashed() == true`) rejected in Stage 2; mob follows leash physics without snapping | `Leash` tag check, velocity tracking |
+| **TM-06** | **Boat and Minecart Transport** | Sleeping mob boards a boat or minecart | `isPassenger() == true` rejected in Stage 2; vehicle movement drives entity movement; entity does not sleep inside vehicle | `isPassenger()` check, vehicle movement |
+| **TM-07A** | **Entity Cramming (Enabled)** | 30 cows in a 1x1 shaft with `maxEntityCramming = 24` | Entities above 24 take cramming suffocation damage (6.0F), damage sets `hurtTime > 0`, waking the entity | Entity count drops to 24, death logs in server output |
+| **TM-07B** | **Entity Cramming (Disabled)** | 30 cows in a 1x1 shaft with `maxEntityCramming = 0` | Zero cramming damage; zero redundant spatial queries; mobs stay alive indefinitely | Entity count stays at exactly 30, zero damage events |
+| **TM-08** | **World Save and Restart** | Forced world save (`save-all flush`), server stop, restart | Entities deserialize with exact positions, health, and NBT; `ktf$wasSleeping` cleanly recomputed at startup | Server startup logs, entity preservation check |
+| **TM-09** | **Nether Portal Transfer** | Sleeping mob pushed into an active Nether portal | Mob transfers to Nether dimension (`dim -1`); portal cooldown set; mob wakes during and after transfer | Dimension query, portal tags |
+| **TM-10** | **Explosion and External Damage** | Summoning primed TNT or creeper near a sleeping cow | Explosion deals damage and knockback; cow wakes immediately from `hurtTime > 0` and velocity; panic AI starts | Damage logs, panic goal execution |
 
 ---
 
-## 4. Методология выполнения
+## 4. Execution Methodology
 
-1. **Автоматизированный серверный стенд:** Выделенный Python-раннер тестов будет взаимодействовать со стандартными потоками ввода и вывода сервера.
-2. **Последовательность команд:** Каждый тест выполняется в выделенной очищенной зоне с явным логированием состояния до и после стимула.
-3. **Сбор телеметрии:** Логи сервера, диагностика Spark и вывод `KtfProfiler` будут разобраны и зафиксированы в `PHASE_7_7_3_GAMEPLAY_RESULTS.md`.
-4. **Анализ расхождений:** Любое различие между ванильным поведением и поведением KillTheFrizz будет каталогизировано и оценено в `PHASE_7_7_3_REGRESSION_REPORT.md`.
+1. **Automated Server Harness:** Dedicated Python test runner will interact with server stdin and stdout streams.
+2. **Command Sequence:** Each test executes in a dedicated cleared zone with explicit pre- and post-stimulus state logging.
+3. **Telemetry Collection:** Server logs, Spark diagnostics, and `KtfProfiler` output will be parsed and recorded in `PHASE_7_7_3_GAMEPLAY_RESULTS.md`.
+4. **Discrepancy Analysis:** Any divergence between vanilla behavior and KillTheFrizz behavior will be cataloged and evaluated in `PHASE_7_7_3_REGRESSION_REPORT.md`.

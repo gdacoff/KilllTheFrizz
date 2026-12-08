@@ -1,28 +1,28 @@
-# Фаза 7.7.2 — Отчёт о реализации: отложенная обработка толкания спящих сущностей
+# Phase 7.7.2 — Implementation Report: Deferred Push Processing for Sleeping Entities
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-02  
-**Статус:** ЗАВЕРШЕНО (результат шага 4)
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-02  
+**Status:** COMPLETED (Step 4 Deliverable)
 
 ---
 
-## 1. Краткое резюме
+## 1. Executive Summary
 
-На основании количественных результатов из `PHASE_7_7_2_BOTTLENECK_ANALYSIS.md` доминирующим узким местом в сценариях с высокой плотностью сущностей являлся `LivingEntity.pushEntities()`, на который приходилось **61,1% времени обработки тика сущностей** (1 947 нс/моб) и который создавал повторяющийся взаимный импульс $\approx 0.05 \text{ blocks/tick}$. Поскольку этот импульс превышает `maxIdleVelocity` ($0.03$), соприкасающиеся спящие мобы непрерывно будили друг друга каждый тик, искусственно ограничивая долю спящих в плотных загонах до **1,49%**.
+Based on quantitative findings from `PHASE_7_7_2_BOTTLENECK_ANALYSIS.md`, the dominant bottleneck in high-entity-density scenarios was `LivingEntity.pushEntities()`, which accounted for **61.1% of entity tick processing time** (1,947 ns/mob) and generated a repeating mutual impulse of $\approx 0.05 \text{ blocks/tick}$. Because this impulse exceeds `maxIdleVelocity` ($0.03$), touching sleeping mobs continuously woke one another every tick, artificially capping the sleeping share in dense pens at **1.49%**.
 
-На шаге 4 мы реализовали **отложенную обработку толкания спящих сущностей**:
-- Спящие мобы (`ktf$wasSleeping == true`) пропускают автономное выполнение `pushEntities()`.
-- Каскады взаимного толкания при столкновениях устранены, что позволяет неподвижным мобам в загонах оставаться в состоянии спокойного сна.
-- Бодрствующие мобы и игроки сохраняют полные возможности толкания и толкают спящих мобов обычным образом.
-- Любое внешнее толкание сообщает скорость, которая немедленно будит спящего моба на следующем тике.
-- Удушение от скучивания сущностей ванильного Minecraft (`maxEntityCramming`) вычисляется через распределённые интервалы без непрерывных расчётов толкания.
-- Набор тестов расширен с 114 до **124 автоматизированных модульных тестов (100% прохождение)**.
+In Step 4, we implemented **deferred push processing for sleeping entities**:
+- Sleeping mobs (`ktf$wasSleeping == true`) skip autonomous `pushEntities()` execution.
+- Mutual collision push cascades are eliminated, allowing stationary mobs in pens to remain calmly asleep.
+- Awake mobs and players retain full pushing capabilities and push sleeping mobs normally.
+- Any external push imparts velocity that immediately wakes the sleeping mob on the next tick.
+- Vanilla Minecraft entity cramming (`maxEntityCramming`) is evaluated at staggered intervals without continuous push calculations.
+- Test suite expanded from 114 to **124 automated unit tests (100% passing)**.
 
 ---
 
-## 2. Архитектурный дизайн и изменённые компоненты
+## 2. Architectural Design and Modified Components
 
 ```
                     ┌──────────────────────────┐
@@ -51,9 +51,9 @@ LivingEntityMixin.ktf$onPushEntitiesHead()
        ▼
 ```
 
-### 2.1 Интерфейс: `SleepStateAccess`
-- **Расположение:** `src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepStateAccess.java`
-- Предоставляет состояние сна через границы классов без байткод-связывания или синтетических аксессоров:
+### 2.1 Interface: `SleepStateAccess`
+- **Location:** `src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepStateAccess.java`
+- Exposes sleep state across class boundaries without bytecode coupling or synthetic accessors:
 ```java
 package io.github.gdacoff.killthefrizz.sleeping;
 
@@ -62,9 +62,9 @@ public interface SleepStateAccess {
 }
 ```
 
-### 2.2 Обновление Mixin: `MobMixin`
-- **Расположение:** `src/main/java/io/github/gdacoff/killthefrizz/mixin/MobMixin.java`
-- Реализует `SleepStateAccess` и возвращает существующее отслеживаемое поле `ktf$wasSleeping`:
+### 2.2 Mixin Update: `MobMixin`
+- **Location:** `src/main/java/io/github/gdacoff/killthefrizz/mixin/MobMixin.java`
+- Implements `SleepStateAccess` and returns the existing tracked `ktf$wasSleeping` field:
 ```java
 @Mixin(Mob.class)
 public abstract class MobMixin implements SleepStateAccess {
@@ -79,9 +79,9 @@ public abstract class MobMixin implements SleepStateAccess {
 }
 ```
 
-### 2.3 Обновление Mixin: `LivingEntityMixin`
-- **Расположение:** `src/main/java/io/github/gdacoff/killthefrizz/mixin/LivingEntityMixin.java`
-- Перехватывает `pushEntities` на `@At("HEAD")`, при необходимости вычисляет скучивание и отменяет обработку толкания для спящих сущностей:
+### 2.3 Mixin Update: `LivingEntityMixin`
+- **Location:** `src/main/java/io/github/gdacoff/killthefrizz/mixin/LivingEntityMixin.java`
+- Intercepts `pushEntities` at `@At("HEAD")`, evaluates cramming when needed, and cancels push processing for sleeping entities:
 ```java
 @Inject(method = "pushEntities", at = @At("HEAD"), cancellable = true)
 private void ktf$onPushEntitiesHead(CallbackInfo ci) {
@@ -118,43 +118,43 @@ private void ktf$onPushEntitiesHead(CallbackInfo ci) {
 
 ---
 
-## 3. Игровая логика, безопасность и проверка инвариантов
+## 3. Game Logic, Safety, and Invariant Verification
 
-### 3.1 Сохранение взаимодействия игрока и мобов
-- **Игрок толкает спящего моба:** игрок не спит, поэтому `LivingEntity.pushEntities()` игрока выполняется обычным образом.
-- В `player.pushEntities()` вызов `player.doPush(sleepingMob)` применяет импульс толкания к `sleepingMob.getDeltaMovement()`.
-- На следующем тике `mob.getDeltaMovement().lengthSqr() > 0.0009`.
-- В `IdleChecker.shouldSleep()` проверка скорости на этапе 2 немедленно завершается неудачей, устанавливая `ktf$wasSleeping = false`.
-- Моб мгновенно пробуждается и возобновляет ванильный AI и физику.
+### 3.1 Preserving Player-Mob Interaction
+- **Player pushes a sleeping mob:** the player is not sleeping, so the player's `LivingEntity.pushEntities()` executes normally.
+- Inside `player.pushEntities()`, `player.doPush(sleepingMob)` applies a push impulse to `sleepingMob.getDeltaMovement()`.
+- On the next tick, `mob.getDeltaMovement().lengthSqr() > 0.0009`.
+- In `IdleChecker.shouldSleep()`, the Stage 2 velocity check fails immediately, setting `ktf$wasSleeping = false`.
+- The mob wakes up instantly and resumes vanilla AI and physics.
 
-### 3.2 Защита от ванильного скучивания сущностей
-- Когда $N > \text{maxEntityCramming}$ сущностей занимают пространство одного блока, ванильный Minecraft наносит 6,0 урона за тик (вероятность $25\%$).
-- Спящие мобы вычисляют скучивание на своём распределённом тике проверки (`((tickCount + id) & 15) == 0`).
-- Если плотность сущностей превышает `maxEntityCramming`, наносится урон от скучивания, пробуждающий моба через `hurtTime > 0`.
-- Если `maxEntityCramming <= 0` (правило отключено), пространственные запросы не выполняются.
+### 3.2 Vanilla Entity Cramming Protection
+- When $N > \text{maxEntityCramming}$ entities occupy a single block space, vanilla Minecraft deals 6.0 damage per tick ($25\%$ probability).
+- Sleeping mobs evaluate cramming on their staggered check tick (`((tickCount + id) & 15) == 0`).
+- If entity density exceeds `maxEntityCramming`, cramming damage is applied, waking the mob via `hurtTime > 0`.
+- When `maxEntityCramming <= 0` (rule disabled), no spatial queries execute.
 
-### 3.3 Совместимость с модами и изоляция шины событий
-- `LivingEntityMixin` использует Mixin `@Inject` с чистым `CallbackInfo.cancel()`.
-- Никаких хрупких `@Redirect` или перезаписей байткода.
-- Полная совместимость с оптимизациями физики Sodium / Embeddium / FerriteCore.
+### 3.3 Mod Compatibility and Event Bus Isolation
+- `LivingEntityMixin` uses a Mixin `@Inject` with clean `CallbackInfo.cancel()`.
+- Zero brittle `@Redirect` or bytecode overwrites.
+- Full compatibility with Sodium / Embeddium / FerriteCore physics optimizations.
 
 ---
 
-## 4. Проверка набора тестов
+## 4. Test Suite Verification
 
-Создан выделенный класс модульных тестов по пути `src/test/java/io/github/gdacoff/killthefrizz/sleeping/SleepingPushOptimizationTest.java`:
-1. `sleepStateAccessReportsSleepingState`: проверяет контракт интерфейса `SleepStateAccess`.
-2. `crammingEvaluatedOnlyOnStaggeredTick`: проверяет равномерное распределение 1/16 проверок скучивания.
-3. `crammingDamageAppliedWhenOverThreshold`: проверяет срабатывание урона от скучивания при превышении порога плотности.
-4. `crammingDamageSkippedWhenUnderThreshold`: проверяет отсутствие ложного урона при плотности ниже порога.
-5. `crammingDisabledWhenRuleZero`: проверяет отсутствие запросов скучивания при значении игрового правила 0.
-6. `crammingIgnoresPassengers`: проверяет исключение пассажиров из подсчёта скучивания согласно ванильным правилам.
-7. `sleepingEntityCancelsPushEntities`: проверяет отмену толкания для спящих сущностей.
-8. `awakeEntityRunsPushEntities`: проверяет сохранение ванильного поведения толкания для бодрствующих сущностей.
-9. `externalVelocityWakesSleepingMobDespitePushSkip`: доказывает, что внешние толкания безусловно прерывают состояние сна.
-10. `mutualPushOscillationNoLongerExceedsIdleThreshold`: математически подтверждает устранение колебаний при столкновениях.
+A dedicated unit test class was created at `src/test/java/io/github/gdacoff/killthefrizz/sleeping/SleepingPushOptimizationTest.java`:
+1. `sleepStateAccessReportsSleepingState`: verifies the `SleepStateAccess` interface contract.
+2. `crammingEvaluatedOnlyOnStaggeredTick`: verifies even 1/16 distribution of cramming checks.
+3. `crammingDamageAppliedWhenOverThreshold`: verifies cramming damage triggers above the density threshold.
+4. `crammingDamageSkippedWhenUnderThreshold`: verifies no false damage below threshold.
+5. `crammingDisabledWhenRuleZero`: verifies zero cramming queries when the game rule is 0.
+6. `crammingIgnoresPassengers`: verifies passenger exclusion from cramming counts per vanilla rules.
+7. `sleepingEntityCancelsPushEntities`: verifies push cancellation for sleeping entities.
+8. `awakeEntityRunsPushEntities`: verifies preservation of vanilla push behavior for awake entities.
+9. `externalVelocityWakesSleepingMobDespitePushSkip`: proves external pushes unconditionally break sleep state.
+10. `mutualPushOscillationNoLongerExceedsIdleThreshold`: mathematically confirms elimination of collision oscillations.
 
-### Выполнение тестов Gradle:
+### Gradle Test Execution:
 ```text
 > Task :compileJava
 > Task :classes
@@ -168,6 +168,6 @@ Total Tests: 124, Failures: 0, Errors: 0, Skipped: 0
 
 ---
 
-## 5. Переход к шагу 5 (проверочные бенчмарки)
+## 5. Transition to Step 5 (Validation Benchmarks)
 
-Реализация шага 4 завершена и подтверждена набором тестов. Теперь мы переходим к **шагу 5: проверочные бенчмарки после оптимизации** для измерения снижения MSPT во время выполнения и доли спящих сущностей во всех тестовых сценариях.
+Step 4 implementation is complete and verified by the test suite. We now proceed to **Step 5: post-optimization validation benchmarks** to measure runtime MSPT reduction and sleeping entity share across all test scenarios.

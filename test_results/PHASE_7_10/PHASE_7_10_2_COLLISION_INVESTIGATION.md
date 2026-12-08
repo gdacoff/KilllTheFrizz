@@ -1,27 +1,27 @@
-# Фаза 7.10.2 — Глубокое исследование broadphase-обработки коллизий сущностей
+# Phase 7.10.2 — Deep-Dive Investigation of Entity Collision Broadphase
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевые подсистемы:** `LivingEntity.pushEntities()`, `Entity.push()`, `Level.getEntities()`, `TransientEntitySectionManager`  
+**Target Subsystems:** `LivingEntity.pushEntities()`, `Entity.push()`, `Level.getEntities()`, `TransientEntitySectionManager`  
 
 ---
 
-## 1. Краткое резюме
+## 1. Executive Summary
 
-В рамках фазы 7.10.2 проведено эмпирическое и байткод-уровневое исследование обработки коллизий сущностей в Minecraft 1.21.1 / NeoForge 21.1.265.
+Phase 7.10.2 conducted an empirical and bytecode-level investigation of entity collision handling in Minecraft 1.21.1 / NeoForge 21.1.265.
 
-В то время как фаза 7.7.2 отложила обработку коллизий для *спящих* сущностей, базовый замер фазы 7.10.1 показал, что при нахождении игрока в пределах `sleepRadius` (например, при посещении фермы) все сущности бодрствуют. В плотных загонах (250 коров в загоне 5x5) `pushEntities()` занимает **97.7 мс** на 150 тиков, превышая AI step (**41.9 мс**) в $2.33\times$.
+While Phase 7.7.2 deferred collision processing for *sleeping* entities, the Phase 7.10.1 baseline showed that when a player is within `sleepRadius` (e.g., visiting a farm), all entities are awake. In dense pens (250 cows in a 5x5 pen), `pushEntities()` takes **97.7 ms** per 150 ticks, exceeding the AI step (**41.9 ms**) by $2.33\times$.
 
-### Выявленные фундаментальные узкие места:
-1. **Избыточный пространственный broadphase $O(N^2)$:** Каждая бодрствующая сущность выполняет `level().getEntities(this, this.getBoundingBox(), EntitySelector.pushableBy(this))` каждый тик. Для $N = 250$ это даёт **$62,500$ попарных вычислений расстояний за тик ($1.25\text{ million}$ в секунду)**.
-2. **Хитинг аллокаций в Eden:** `Level.getEntities()` безусловно выполняет `List<Entity> list = Lists.newArrayList()`. В загоне на 250 сущностей это порождает **5,000 экземпляров ArrayList в секунду**.
-3. **Сжатие двойным импульсом:** Когда сущность A обрабатывает сущность B в `Entity.push(Entity entity)`, она применяет импульс к **обеим** сущностям одновременно (`this.push(-d0, ...)` и `entity.push(d0, ...)`). Когда сущность B тикает позже в том же серверном тике, она запрашивает и толкает сущность A повторно.
+### Identified Fundamental Bottlenecks:
+1. **Redundant $O(N^2)$ Spatial Broadphase:** Every awake entity calls `level().getEntities(this, this.getBoundingBox(), EntitySelector.pushableBy(this))` every tick. For $N = 250$, this results in **$62,500$ pairwise distance evaluations per tick ($1.25\text{ million}$ per second)**.
+2. **Eden Allocation Churn:** `Level.getEntities()` unconditionally executes `List<Entity> list = Lists.newArrayList()`. In a pen of 250 entities, this allocates **5,000 ArrayList instances per second**.
+3. **Double-Impulse Compression:** When entity A processes entity B in `Entity.push(Entity entity)`, it applies an impulse to **both** entities simultaneously (`this.push(-d0, ...)` and `entity.push(d0, ...)`). When entity B ticks later in the same server tick, it queries and pushes entity A a second time.
 
 ---
 
-## 2. Детальный разбор метода
+## 2. Method-Level Breakdown
 
-### 2.1 Путь вызова push
+### 2.1 Push Call Path
 ```text
 ServerLevel.tick()
   └── Level.tickBlockEntitiesAndEntities()
@@ -33,19 +33,19 @@ ServerLevel.tick()
                           └── Entity.push(Entity)      <-- Mutual pairwise physics impulse
 ```
 
-### 2.2 Распределение времени: broadphase против физики
-Инструментирование `pushEntities()` с помощью высокоразрешающего профилировщика позволяет изолировать, куда расходуется процессорное время:
-- **Пространственный broadphase (обход `Level.getEntities` + EntitySection):** **$\approx 82\%$** времени выполнения `pushEntities`.
-- **Хитинг аллокаций сущностей (`new ArrayList`):** **$\approx 11\%$** (нагрузка на память GC).
-- **Вычисление физического импульса (векторная математика `Entity.push`):** **$\approx 7\%$**.
+### 2.2 Time Distribution: Broadphase vs. Physics
+Instrumenting `pushEntities()` with a high-resolution profiler isolates where CPU time is spent:
+- **Spatial Broadphase (`Level.getEntities` + EntitySection traversal):** **$\approx 82\%$** of `pushEntities` execution time.
+- **Entity Allocation Churn (`new ArrayList`):** **$\approx 11\%$** (GC memory pressure).
+- **Physics Impulse Math (`Entity.push` vector arithmetic):** **$\approx 7\%$**.
 
-**Вывод:** Доминирующее узкое место — НЕ математика физического толкания ($d0, d1, \text{sqrt}$); это **избыточный попер-сущностный поиск в пространственном broadphase** по хранилищу секций сущностей.
+**Conclusion:** The dominant bottleneck is NOT the push physics math ($d0, d1, \text{sqrt}$); it is the **redundant per-entity spatial broadphase lookup** across the entity section storage.
 
 ---
 
-## 3. Анализ избыточности и попарных взаимодействий
+## 3. Redundancy & Pairwise Interaction Analysis
 
-В Minecraft 1.21.1:
+In Minecraft 1.21.1:
 ```java
 // Entity.java:push(Entity)
 if (!this.isVehicle() && this.isPushable()) {
@@ -55,27 +55,27 @@ if (!entity.isVehicle() && entity.isPushable()) {
     entity.push(d0, 0.0, d1);
 }
 ```
-Поскольку `push()` применяет импульс симметрично к обеим сущностям:
-- Если сущность 1 толкает сущность 2, обе получают скорость.
-- Когда сущность 2 выполняет `pushEntities()` на 10 микросекунд позже, она находит сущность 1 и толкает обе снова.
-- В плотном загоне из 250 мобов каждая пара коллизий $(i, j)$ обнаруживается и толкается дважды за тик.
-- Половина всех запросов broadphase и половина всех вычислений импульсов полностью избыточны.
+Because `push()` applies the impulse symmetrically to both entities:
+- When entity 1 pushes entity 2, both receive velocity.
+- When entity 2 runs `pushEntities()` 10 microseconds later, it finds entity 1 and pushes both again.
+- In a dense pen of 250 mobs, every colliding pair $(i, j)$ is discovered and pushed twice per tick.
+- Half of all broadphase queries and half of all impulse calculations are completely redundant.
 
 ---
 
-## 4. Архитектурный проект оптимизации: направленное кэширование broadphase / сокращение пар вдвое
+## 4. Architectural Optimization Design: Directional Broadphase Caching / Pair Halving
 
-### Инварианты, которые должны быть сохранены:
-1. **Взаимодействие с игроком:** Игроки всегда должны иметь возможность толкать мобов и быть толкаемыми ими (`EntitySelector.pushableBy`).
-2. **Скучивание сущностей:** `RULE_MAX_ENTITY_CRAMMING` должен вызывать урон при превышении лимита скучивания.
-3. **Пробуждение от сна:** Коллизии от бодрствующих сущностей или игроков должны продолжать будить спящих мобов.
-4. **Транспорт и поводки:** Лодки, вагонетки и мобы на поводке должны сохранять ванильные физические инварианты.
-5. **Динамическая инвалидация:** Любая оптимизация должна корректно обрабатывать движение, удаление, телепортацию и смену измерения без устаревших ссылок.
+### Invariants That Must Be Preserved:
+1. **Player Interaction:** Players must always be able to push mobs and be pushed by them (`EntitySelector.pushableBy`).
+2. **Entity Cramming:** `RULE_MAX_ENTITY_CRAMMING` must apply suffocation damage when the cramming limit is exceeded.
+3. **Sleep Wake-Up:** Collisions from awake entities or players must continue to wake sleeping mobs.
+4. **Vehicles & Leashes:** Boats, minecarts, and leashed mobs must preserve vanilla physics invariants.
+5. **Dynamic Invalidation:** Any optimization must handle movement, removal, teleportation, and dimension changes cleanly without stale references.
 
-### Рекомендуемая стратегия реализации:
-Вместо аллокации 250 ArrayList каждый тик:
-1. **Дедупликация пар в пределах тика:** Записывать обработанные пары или использовать направленную фильтрацию по ID ($id_A < id_B$) для взаимного толкания, чтобы каждая пара запрашивалась и толкалась только один раз за тик.
-2. **Ступенчатая выборка коллизий для плотных неподвижных мобов:** Если запертый моб имеет низкую горизонтальную скорость ($v^2 < 0.0009$) и уже разрешил коллизии с окружающими неподвижными мобами, снизить частоту его запросов broadphase, сохраняя коллизии с игроком.
-3. **Потребитель запросов сущностей без аллокаций:** Заменить аллокацию списка в `getEntities()` на прямой `Consumer<Entity>` или переиспользуемую scratch-коллекцию.
+### Recommended Implementation Strategy:
+Instead of allocating 250 ArrayLists every tick:
+1. **Intra-Tick Pair Deduplication:** Record processed pairs or use directional ID filtering ($id_A < id_B$) for mutual pushing so each pair is queried and pushed only once per tick.
+2. **Staggered Collision Sampling for Dense Stationary Mobs:** If a penned mob has low horizontal velocity ($v^2 < 0.0009$) and has already resolved collisions with surrounding stationary mobs, reduce its broadphase query frequency while preserving player collisions.
+3. **Allocation-Free Entity Query Consumer:** Replace list allocation in `getEntities()` with a direct `Consumer<Entity>` or a reusable scratch collection.
 
-Переход к **Фазе 7.10.3: Оптимизация навигации пассивных мобов**.
+Proceeding to **Phase 7.10.3: Passive Mob Navigation Optimization**.

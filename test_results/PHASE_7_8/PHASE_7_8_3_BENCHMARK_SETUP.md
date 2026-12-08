@@ -1,39 +1,39 @@
-# Фаза 7.8.3 — Воспроизводимая настройка бенчмарка и подготовка окружения
+# Phase 7.8.3 — Reproducible Benchmark Setup and Environment Preparation
 
-**Кампания:** Master Engineering Campaign (Фаза 7.8 → Фаза 7.9)  
-**Проект:** KilllTheFrizz  
+**Campaign:** Master Engineering Campaign (Phase 7.8 → Phase 7.9)  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-03  
-**Статус:** PASSED (Подфаза 7.8.3 завершена)
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-03  
+**Status:** PASSED (Subphase 7.8.3 Complete)
 
 ---
 
-## 1. Цель и стандарт воспроизводимости
+## 1. Objective and Reproducibility Standard
 
-Для устранения экспериментального шума, дрейфа между прогонами и систематического смещения подфаза 7.8.3 определяет детерминированную инициализацию, конфигурацию мира, координатные сетки и процедуры измерений, необходимые для выполнения набора бенчмарков фазы 7.8.
+To eliminate experimental noise, inter-run drift, and systematic bias, Subphase 7.8.3 defines the deterministic initialization, world configuration, coordinate grids, and measurement procedures required to execute the Phase 7.8 benchmark suite.
 
-Каждый описанный здесь сценарий на 100% воспроизводим в любом совместимом окружении с помощью автоматизированного скрипта-обвязки:
+Every scenario described here is 100% reproducible in any compatible environment using the automated harness script:
 `C:\Users\gdacp\.gemini\antigravity-cli\brain\29856e21-859a-4ad3-9730-10db5e313170\scratch\run_phase_7_8_benchmarks.py`.
 
 ---
 
-## 2. Серверное окружение и параметры запуска
+## 2. Server Environment and Launch Parameters
 
-### 2.1 Спецификации оборудования и JVM
-- **Среда выполнения Java:** Eclipse Temurin 21.0.6+7-LTS (64-битная Server VM).
-- **Аргументы JVM:**
+### 2.1 Hardware and JVM Specifications
+- **Java Runtime:** Eclipse Temurin 21.0.6+7-LTS (64-bit Server VM).
+- **JVM Arguments:**
   ```text
   -Xms4G -Xmx4G -XX:+UseG1GC
   -Dlog4j2.configurationFile=build\moddev\serverLog4j2.xml
   -Dfml.modFolders=killthefrizz%"build\classes\java\main";killthefrizz%"build\resources\main"
   net.neoforged.devlaunch.Main --nogui
   ```
-- **Каталог сервера:** `test-environment/server`
-- **Имя мира:** `world_benchmark`
+- **Server Directory:** `test-environment/server`
+- **World Name:** `world_benchmark`
 
-### 2.2 Глобальные правила мира и средства контроля окружения
-Перед выполнением любого сценария окружение мира фиксируется для предотвращения фоновых флуктуаций симуляции:
+### 2.2 Global World Gamerules and Environmental Controls
+Before executing any scenario, the world environment is locked down to prevent background simulation fluctuations:
 ```mcfunction
 gamerule doDaylightCycle false
 gamerule doWeatherCycle false
@@ -43,93 +43,93 @@ time set noon
 weather clear
 forceload add -48 -48 48 48
 ```
-*Примечание к `maxEntityCramming`:* Устанавливается в 0 в сценариях A и C для поддержания точной плотности популяции на протяжении всех 1 104 тиков без потери сущностей от удушения.
+*Note on `maxEntityCramming`:* Set to 0 in Scenarios A and C to maintain exact population density across all 1,104 ticks without losing entities to cramming damage.
 
 ---
 
-## 3. Детерминированные геометрии сценариев и сетки сущностей
+## 3. Deterministic Scenario Geometries and Entity Grids
 
-### 3.1 Сценарий A: Плотная пассивная популяция (250 коров в загоне 16x16)
-- **Очистка:** `kill @e[type=!player]` (выполнить дважды с паузой 2 секунды).
-- **Геометрия загона:**
+### 3.1 Scenario A: Dense Passive Population (250 Cows in a 16x16 Pen)
+- **Cleanup:** `kill @e[type=!player]` (executed twice with a 2-second pause).
+- **Pen Geometry:**
   ```mcfunction
   fill -8 64 -8 8 67 8 glass outline
   fill -7 64 -7 7 64 7 grass_block
   ```
-- **Популяция сущностей:** Ровно 250 взрослых коров, заспавненных по симметричной сетке из 10 точек (25 коров на точку) для обеспечения идентичного начального распределения:
+- **Entity Population:** Exactly 250 adult cows spawned on a symmetric 10-point grid (25 cows per point) to ensure identical initial distribution:
   ```python
   coords = [(-5, -5), (-5, 0), (-5, 5), (0, -5), (0, 0), (0, 5), (5, -5), (5, 0), (5, 5), (-2, -2)]
   for x, z in coords:
       for k in range(25):
           send(f"summon cow {x} 65 {z} {{Age:0,PersistenceRequired:1b}}")
   ```
-- **Целевые метрики:** MSPT, снижение объёма обработки pushEntities, доля спящих в условиях плотных коллизий.
+- **Target Metrics:** MSPT, reduction in `pushEntities` processing volume, sleeping ratio under dense collision conditions.
 
 ---
 
-### 3.2 Сценарий B: Смешанная популяция сущностей (200 сущностей на пастбище 24x24)
-- **Очистка:** Полная зачистка сущностей.
-- **Геометрия пастбища:**
+### 3.2 Scenario B: Mixed Entity Population (200 Entities in a 24x24 Pasture)
+- **Cleanup:** Full entity purge.
+- **Pasture Geometry:**
   ```mcfunction
   fill -12 64 24 12 67 48 glass outline
   fill -11 64 25 11 64 47 grass_block
   ```
-- **Популяция сущностей (160 пассивных + 40 жителей):**
-  - 40 коров: заспавнены в `[-6, 65, 30]` (`Age: 0`, `PersistenceRequired: 1b`)
-  - 40 овец: заспавнены в `[6, 65, 30]` (`Age: 0`, `PersistenceRequired: 1b`)
-  - 40 свиней: заспавнены в `[-6, 65, 42]` (`Age: 0`, `PersistenceRequired: 1b`)
-  - 40 кур: заспавнены в `[6, 65, 42]` (`Age: 0`, `PersistenceRequired: 1b`)
-  - 40 жителей: заспавнены в `[0, 65, 36]` (`Age: 0`, `PersistenceRequired: 1b`, активный Brain AI)
-- **Целевые метрики:** Доля спящих среди пассивных мобов при непрерывном выполнении внесённых в чёрный список неспящих сущностей.
+- **Entity Population (160 Passive + 40 Villagers):**
+  - 40 cows: spawned at `[-6, 65, 30]` (`Age: 0`, `PersistenceRequired: 1b`)
+  - 40 sheep: spawned at `[6, 65, 30]` (`Age: 0`, `PersistenceRequired: 1b`)
+  - 40 pigs: spawned at `[-6, 65, 42]` (`Age: 0`, `PersistenceRequired: 1b`)
+  - 40 chickens: spawned at `[6, 65, 42]` (`Age: 0`, `PersistenceRequired: 1b`)
+  - 40 villagers: spawned at `[0, 65, 36]` (`Age: 0`, `PersistenceRequired: 1b`, active Brain AI)
+- **Target Metrics:** Sleeping ratio among passive mobs alongside continuous execution of blacklisted non-sleeping entities.
 
 ---
 
-### 3.3 Сценарий C: Контроль активных сущностей (100 разбросанных блуждающих коров)
-- **Очистка:** Полная зачистка сущностей; удаление стеклянных загонов (`fill -12 64 24 12 67 48 air`, `fill -8 64 -8 8 67 8 air`).
-- **Популяция сущностей:** 100 взрослых коров, распределённых в открытой матрице 10x10, покрывающей диапазон от `[-36, -36]` до `[36, 36]`:
+### 3.3 Scenario C: Active Entity Control (100 Scattered Wandering Cows)
+- **Cleanup:** Full entity purge; removal of glass enclosures (`fill -12 64 24 12 67 48 air`, `fill -8 64 -8 8 67 8 air`).
+- **Entity Population:** 100 adult cows distributed in an open 10x10 matrix spanning `[-36, -36]` to `[36, 36]`:
   ```python
   for i in range(100):
       x = (i % 10) * 8 - 36
       z = (i // 10) * 8 - 36
       send(f"summon cow {x} 65 {z} {{Age:0,PersistenceRequired:1b}}")
   ```
-- **Целевые метрики:** Подтверждение отсутствия измеримых накладных расходов, когда сущности постоянно блуждают и не могут спать.
+- **Target Metrics:** Verification of zero measurable overhead when entities continuously wander and cannot sleep.
 
 ---
 
-## 4. Протокол измерений и последовательность выполнения
+## 4. Measurement Protocol and Execution Sequence
 
-### 4.1 Протокол прогрева
-- Перед записью данных в каждом сценарии выполняется **50-секундный / 1 000-тиковый прогрев JIT C2**:
+### 4.1 Warmup Protocol
+- Prior to recording data in each scenario, a **50-second / 1,000-tick JIT C2 warmup** is performed:
   ```mcfunction
   killthefrizz preset SAFE
   killthefrizz profile start 1200
   ```
-- Это заставляет HotSpot JVM скомпилировать весь байткод `@Mixin`, `IdleChecker`, `pushEntities` и ванильного цикла сущностей в оптимизированный машинный код C2.
+- This forces HotSpot JVM to compile all `@Mixin`, `IdleChecker`, `pushEntities`, and vanilla entity-loop bytecode into optimized C2 native machine code.
 
-### 4.2 Чередующаяся последовательность выполнения A/B
-Для предотвращения термического троттлинга, дрейфа кучи GC или временного смещения в пользу какой-либо конфигурации измерения строго чередуются парами:
+### 4.2 Alternating A/B Execution Sequence
+To prevent thermal throttling, GC heap drift, or temporal bias favoring either configuration, measurements strictly alternate in pairs:
 
 $$\text{Rep 1: OFF} \rightarrow \text{Rep 1: SAFE} \rightarrow \text{Rep 2: OFF} \rightarrow \text{Rep 2: SAFE} \dots \rightarrow \text{Rep 5: SAFE}$$
 
-### 4.3 Порядок выполнения повторений
-Для каждого повторения:
+### 4.3 Replication Execution Order
+For each replication:
 1. `killthefrizz preset <OFF | SAFE>`
 2. `killthefrizz profile start 1250`
-3. Ожидание 50 секунд (запись ~1 104 тиков).
-4. `spark health` (извлекает Min, Med, P95, Max MSPT, CPU %).
-5. `spark gc` (фиксирует события Garbage Collection и статистику кучи).
-6. `killthefrizz profile report` (извлекает тайминги уровня методов в наносекундах).
-7. Добавление сырой JSON-записи в `results/phase_7_8_raw_data.json`.
+3. Wait 50 seconds (~1,104 ticks recorded).
+4. `spark health` (extracts Min, Med, P95, Max MSPT, CPU %).
+5. `spark gc` (captures Garbage Collection events and heap statistics).
+6. `killthefrizz profile report` (extracts method-level timings in nanoseconds).
+7. Append raw JSON record to `results/phase_7_8_raw_data.json`.
 
 ---
 
-## 5. Контрольный список критериев приёмки
+## 5. Acceptance Criteria Checklist
 
-- [x] Определены идентичные количества и позиции сущностей.
-- [x] Задокументированы детерминированное состояние мира и gamerules.
-- [x] Стандартизированы аргументы JVM и среда выполнения сервера.
-- [x] Установлен протокол чередующегося выполнения.
-- [x] Автоматизированная обвязка готова к запуску.
+- [x] Identical entity counts and positions defined.
+- [x] Deterministic world state and gamerules documented.
+- [x] JVM arguments and server runtime environment standardized.
+- [x] Alternating execution protocol established.
+- [x] Automated test harness ready to execute.
 
-**Статус подфазы 7.8.3: PASSED.** Переход к подфазам 7.8.4 и 7.8.5.
+**Subphase 7.8.3 Status: PASSED.** Proceeding to Subphases 7.8.4 and 7.8.5.

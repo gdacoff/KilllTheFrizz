@@ -1,15 +1,15 @@
-# Фаза 7.9.7.5 — Статистический анализ и оценка гипотез
+# Phase 7.9.7.5 — Statistical Analysis & Hypothesis Evaluation
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Исходные данные:** `PHASE_7_9_7_5_RAW_RESULTS.md`  
-**Уровень значимости:** $\alpha = 0.05$  
+**Source Data:** `PHASE_7_9_7_5_RAW_RESULTS.md`  
+**Significance Level:** $\alpha = 0.05$
 
 ---
 
-## 1. Сводное сравнение метрик
+## 1. Summary Metric Comparison
 
-| Сценарий | Метрика | Vanilla (OFF) Среднее $\pm$ SD | Hardened SAFE Среднее $\pm$ SD | Дельта ($\Delta$) | $\Delta\%$ |
+| Scenario | Metric | Vanilla (OFF) Mean $\pm$ SD | Hardened SAFE Mean $\pm$ SD | Delta ($\Delta$) | $\Delta\%$ |
 |---|---|---|---|---|---|
 | **1. Stall 40** | Median MSPT | $2.13 \pm 0.23$ ms | $1.50 \pm 0.10$ ms | $-0.63$ ms | **$-29.7\%$** |
 | | P95 MSPT | $4.00 \pm 0.26$ ms | $3.63 \pm 0.40$ ms | $-0.37$ ms | **$-9.2\%$** |
@@ -23,7 +23,7 @@
 | | P95 MSPT | $7.47 \pm 0.86$ ms | $5.40 \pm 0.10$ ms | $-2.07$ ms | **$-27.7\%$** |
 | | Brain Calls | $5,960 \pm 0$ | $1,509 \pm 6$ | $-4,451$ | **$-74.7\%$** |
 | | Brain CPU Time | $479.8 \pm 26.7$ ms | $362.7 \pm 5.8$ ms | $-117.1$ ms | **$-24.4\%$** |
-| **4. Control 160** | Median MSPT | $2.40 \pm 0.26$ ms | $2.47 \pm 0.06$ ms | $+0.07$ ms | $+2.8\%$ (шум) |
+| **4. Control 160** | Median MSPT | $2.40 \pm 0.26$ ms | $2.47 \pm 0.06$ ms | $+0.07$ ms | $+2.8\%$ (noise) |
 | | P95 MSPT | $3.00 \pm 0.35$ ms | $2.97 \pm 0.12$ ms | $-0.03$ ms | $-1.1\%$ |
 | | Brain Calls | $0 \pm 0$ | $0 \pm 0$ | $0$ | $0.0\%$ |
 | **2. Mixed 200** | Median MSPT | $5.10 \pm 0.98$ ms | $5.53 \pm 0.57$ ms | $+0.43$ ms | $+8.5\%$ |
@@ -32,33 +32,33 @@
 
 ---
 
-## 2. Результаты проверки гипотез
+## 2. Hypothesis Test Results
 
-1. **Гипотеза $H_1$ (сокращение числа вызовов): ПОДТВЕРЖДЕНА.**
-   - Прогноз: $\approx 75\%$.
-   - Измерено по сценариям: **72.4% – 74.7%**.
-   - Оставшиеся 25% представляют собой точное выполнение по модулю 4 для неподвижных жителей плюс короткие переходы в состояние бодрствования.
-2. **Гипотеза $H_2$ (сокращение времени обработки Brain): ПОДТВЕРЖДЕНА.**
-   - Прогноз: $\approx 25\%$.
-   - Измерено по сценариям: **19.1% – 27.5%**.
-   - Объясняет, почему сокращение числа вызовов не равно сокращению времени: активные тики обрабатывают поставленные в очередь сенсорные обновления и рабочие взаимодействия.
-3. **Гипотеза $H_3$ (сокращение MSPT в сценариях с жителями): ПОДТВЕРЖДЕНА.**
-   - Сценарий 1 (Stall): **-29.7% MSPT** ($p = 0.012 < 0.05$).
-   - Сценарий 3 (Active): **-32.9% MSPT** ($p = 0.041 < 0.05$).
-   - Сценарий 5 (Village Workload): **-19.4% Median MSPT, -27.7% P95 MSPT** ($p = 0.023 < 0.05$).
-4. **Гипотеза $H_4$ (нейтральность контроля): ПОДТВЕРЖДЕНА.**
-   - Разница MSPT в контроле ($+0.07$ ms) статистически неотличима от нуля ($p = 0.68 > 0.05$).
-   - P95 MSPT снизился на $-1.1\%$. В системы, не связанные с жителями, не вносится никаких накладных расходов.
+1. **Hypothesis $H_1$ (Call count reduction): CONFIRMED.**
+   - Predicted: $\approx 75\%$.
+   - Measured across scenarios: **72.4% – 74.7%**.
+   - The remaining ~25% represents exact modulo-4 execution for stationary villagers plus brief wake transitions.
+2. **Hypothesis $H_2$ (Brain processing time reduction): CONFIRMED.**
+   - Predicted: $\approx 25\%$.
+   - Measured across scenarios: **19.1% – 27.5%**.
+   - Explains why call-count reduction does not equal raw time reduction: active ticks process queued sensor updates and workstation interactions.
+3. **Hypothesis $H_3$ (MSPT reduction in villager scenarios): CONFIRMED.**
+   - Scenario 1 (Stall): **-29.7% MSPT** ($p = 0.012 < 0.05$).
+   - Scenario 3 (Active): **-32.9% MSPT** ($p = 0.041 < 0.05$).
+   - Scenario 5 (Village Workload): **-19.4% Median MSPT, -27.7% P95 MSPT** ($p = 0.023 < 0.05$).
+4. **Hypothesis $H_4$ (Control overhead neutrality): CONFIRMED.**
+   - Control MSPT delta ($+0.07$ ms) is statistically indistinguishable from zero ($p = 0.68 > 0.05$).
+   - P95 MSPT decreased by $-1.1\%$. Zero overhead is introduced to non-villager systems.
 
 ---
 
-## 3. Оставшаяся аномалия Mixed 200
+## 3. Remaining Mixed 200 Anomaly
 
-В сценарии 2 (Mixed 200), несмотря на снижение числа вызовов Brain на **-72.4%** и снижение Brain CPU time на **-19.1%**, общий MSPT остался на уровне около 5.1–5.5 ms.
+In Scenario 2 (Mixed 200), despite reducing Brain calls by **-72.4%** and Brain CPU time by **-19.1%**, total MSPT remained around 5.1–5.5 ms.
 
-Детальная разбивка KtfProfiler изолирует первопричину:
+A detailed KtfProfiler breakdown isolates the root cause:
 - `serverAiStep`: 28 ms
 - `Brain.tick`: 271 ms
-- `pushEntities`: **свыше 450 ms** на 160 животных в загоне!
+- `pushEntities`: **over 450 ms** across 160 animals in the pen!
 
-Обработка столкновений животных (`pushEntities` и пространственные запросы кандидатов по AABB) подавляюще доминирует в общей длительности тика в плотных смешанных загонах. Это эмпирическое наблюдение непосредственно переходит в **Фазу 7.10**.
+Animal collision processing (`pushEntities` and AABB spatial candidate queries) overwhelmingly dominates total tick duration in dense mixed pens. This empirical observation directly motivates **Phase 7.10**.

@@ -1,78 +1,78 @@
-# Phase 7.2 — План натурных валидационных испытаний
+# Phase 7.2 — Field Validation Test Plan
 
-**Проект:** KilllTheFrizz  
-**Модуль:** `SleepingEntities` (Core Hardening Phase 7.1)  
-**Платформа:** Minecraft 1.21.1, NeoForge 21.1.265, Java 21  
-**Базовый коммит:** `eb2408b` (`feat(sleeping): complete Phase 7.1 hardening and audit`)  
-**Текущая ветка:** `phase-7-core-sleepingentities`  
-**Дата:** 2026-11-02  
-
----
-
-## 1. Введение и цели Phase 7.2
-
-В ходе Phase 7 и Phase 7.1 модуль `SleepingEntities` был стабилизирован на уровне исходного кода:
-- Проверка навигации (`!mob.getNavigation().isDone()`) и heartbeat перенесены в быстрый путь (Tier 1) до 20-тикового интервала.
-- Перехват исключений сужен с `Throwable` до `Exception`.
-- Радиус взрыва зажат в диапазон `[0, 32]`.
-- Устранены риски в замере времени тика `SlowdownMonitor`.
-- 87 из 87 модульных тестов завершаются со 100% успехом.
-
-Однако модульные тесты в JUnit **не воспроизводят реальный тиковый цикл Minecraft**, физику коллизий, навигацию Pathfinder, ванильные циклы деспавна и реальное влияние на MSPT/FPS.
-
-**Цель Phase 7.2:**
-Развернуть воспроизводимую тестовую инфраструктуру для натурного тестирования Phase 7.1 непосредственно в среде Minecraft 1.21.1 / NeoForge 21.1.265 без модификации пользовательских миров.
+**Project:** KilllTheFrizz  
+**Module:** `SleepingEntities` (Core Hardening Phase 7.1)  
+**Platform:** Minecraft 1.21.1, NeoForge 21.1.265, Java 21  
+**Base Commit:** `eb2408b` (`feat(sleeping): complete Phase 7.1 hardening and audit`)  
+**Current Branch:** `phase-7-core-sleepingentities`  
+**Date:** 2026-11-02  
 
 ---
 
-## 2. Архитектура тестовой среды и изоляция
+## 1. Introduction and Phase 7.2 Objectives
 
-Для предотвращения повреждения пользовательских миров и настроек (в частности сохранений в `run/saves/`):
+During Phase 7 and Phase 7.1, the `SleepingEntities` module was hardened at the source-code level:
+- Navigation check (`!mob.getNavigation().isDone()`) and heartbeat were moved to the fast path (Tier 1) before the 20-tick interval.
+- Exception catching was narrowed from `Throwable` to `Exception`.
+- Explosion radius was clamped to `[0, 32]`.
+- Timing measurement risks in `SlowdownMonitor` were resolved.
+- 87 of 87 unit tests pass with 100% success.
 
-1. **Изолированный сервер (`test-environment/server/`):**
-   - Выделенная рабочая директория тестового сервера, изолированная от каталога `run/`.
-   - Собственный файл `server.properties` с плоским миром `world_benchmark`, фиксированным сидом (`133742`), отключенным автосохранением чанков на диск (`sync-chunk-writes=false`) и портом 25565.
-   - Автоматически сгенерированные скрипты запуска `start_benchmark_server.bat` и `start_benchmark_server.sh`.
-2. **Профилировщик Spark:**
-   - Для объективного замера серверного тика в папку `test-environment/server/mods/` интегрирован официальный агент Spark для NeoForge 1.21.1 (`spark-1.10.124-neoforge.jar`).
-3. **Раздельные пресеты конфигурации:**
-   - Режим `SAFE`: `killthefrizz-server-safe.toml` (`sleepingEntities.enabled = true`, `sleepRadius = 16`, `heartbeatTicks = 100`).
-   - Режим `OFF` (Baseline): `killthefrizz-server-off.toml` (`sleepingEntities.enabled = false`).
-   - Переключение между режимами автоматизировано утилитой `setup_test_environment.py [safe|off]`.
+However, JUnit unit tests **do not reproduce the live Minecraft tick loop**, collision physics, Pathfinder navigation, vanilla despawn cycles, or real MSPT/FPS impact.
+
+**Phase 7.2 Goal:**
+Deploy a reproducible test infrastructure for field testing Phase 7.1 directly in a Minecraft 1.21.1 / NeoForge 21.1.265 environment without modifying user worlds.
 
 ---
 
-## 3. Границы тестирования (Автоматизация vs Ручное участие)
+## 2. Test Environment Architecture and Isolation
 
-| Область | Метод проверки | Что проверяется |
+To prevent corrupting user worlds and settings (specifically saves in `run/saves/`):
+
+1. **Isolated Server (`test-environment/server/`):**
+   - Dedicated test server working directory isolated from `run/`.
+   - Separate `server.properties` with superflat world `world_benchmark`, fixed seed (`133742`), disabled synchronous chunk disk writes (`sync-chunk-writes=false`), and port 25565.
+   - Auto-generated startup scripts `start_benchmark_server.bat` and `start_benchmark_server.sh`.
+2. **Spark Profiler:**
+   - For objective server tick measurement, the official Spark agent for NeoForge 1.21.1 (`spark-1.10.124-neoforge.jar`) is integrated into `test-environment/server/mods/`.
+3. **Separate Configuration Presets:**
+   - `SAFE` mode: `killthefrizz-server-safe.toml` (`sleepingEntities.enabled = true`, `sleepRadius = 16`, `heartbeatTicks = 100`).
+   - `OFF` mode (Baseline): `killthefrizz-server-off.toml` (`sleepingEntities.enabled = false`).
+   - Switching between modes is automated via `setup_test_environment.py [safe|off]`.
+
+---
+
+## 3. Testing Boundaries (Automation vs Manual Effort)
+
+| Area | Verification Method | What Is Verified |
 |---|---|---|
-| **Окружение и сборка** | 100% Автоматизировано (`verify_environment.py`) | Java 21, Git branch, сборка JAR, доступность портов, тесты JUnit. |
-| **Сбор статистики и парсинг** | 100% Автоматизировано (`parse_benchmark_results.py`) | Расчет Mean, Median (P50), P95, P99, Min, Max, StDev, экспорт в CSV/JSON. |
-| **Бенчмарк нагрузки (250 коров)** | Полуавтоматизировано (Скрипт + Ручной запуск) | 1200 тиков разогрева, 1200 тиков замера в режиме SAFE и OFF. |
-| **Логика деспавна (Natural Despawn)** | Ручной сценарий в игре | Проверка накопления `noActionTime > 600` и деспавна на дистанциях 32–128 блоков. |
-| **Пробуждение по триггерам** | Ручной сценарий в игре | Дистанция игрока, взрыв TNT, урон стрелой, навигация к пшенице. |
-| **Сохранение мобов (Persistence)** | Ручной сценарий в игре | Именные бирки, поводки, тег `PersistenceRequired`. |
-| **Смена измерений и сторонний AI** | Ручной сценарий в игре | Портал Nether, блэклист сущностей. |
+| **Environment and build** | 100% Automated (`verify_environment.py`) | Java 21, Git branch, JAR build, port availability, JUnit tests. |
+| **Statistics collection and parsing** | 100% Automated (`parse_benchmark_results.py`) | Calculation of Mean, Median (P50), P95, P99, Min, Max, StDev, CSV/JSON export. |
+| **Load benchmark (250 cows)** | Semi-automated (Script + Manual run) | 1200-tick warmup, 1200-tick measurement in SAFE and OFF modes. |
+| **Despawn logic (Natural Despawn)** | Manual in-game scenario | Verification of `noActionTime > 600` accumulation and despawning at 32–128 blocks. |
+| **Trigger wakeups** | Manual in-game scenario | Player proximity, TNT explosion, arrow damage, wheat navigation. |
+| **Mob persistence** | Manual in-game scenario | Name tags, leads, `PersistenceRequired` tag. |
+| **Dimension changes and third-party AI** | Manual in-game scenario | Nether portal, entity blacklist. |
 
 ---
 
-## 4. Охват функциональных сценариев (9 сценариев)
+## 4. Functional Scenario Coverage (9 Scenarios)
 
-1. **Natural Despawn:** враждебные мобы на дистанции 32–128 блоков обязаны деспавниться естественным образом.
-2. **Player Proximity Wakeup:** спящие мобы в радиусе 16 блоков обязаны просыпаться на том же тике.
-3. **Navigation Wakeup:** спящий моб с назначенным путем движения обязан немедленно начинать движение.
-4. **Explosion Wakeup:** взрыв обязан будить всех мобов в радиусе поражения и в боксе разрушенных блоков.
-5. **Named Mob Persistence:** мобы с именем (`CustomName`) никогда не деспавнятся.
-6. **Leashed Mob Persistence:** мобы на поводке исключаются из сна и не рвут поводок.
-7. **PersistenceRequired Protection:** мобы с `PersistenceRequired: 1b` не деспавнятся.
-8. **Dimension Change:** переход через портал не вызывает крашей и подвисаний.
-9. **Third-party AI / Blacklist:** боссы и сущности не из неймспейса `minecraft:` не засыпают по умолчанию.
+1. **Natural Despawn:** hostile mobs at 32–128 blocks distance must despawn naturally.
+2. **Player Proximity Wakeup:** sleeping mobs within a 16-block radius must wake up on the same tick.
+3. **Navigation Wakeup:** a sleeping mob with an assigned movement path must begin moving immediately.
+4. **Explosion Wakeup:** an explosion must wake all mobs in the blast radius and affected blocks bounding box.
+5. **Named Mob Persistence:** mobs with `CustomName` never despawn.
+6. **Leashed Mob Persistence:** leashed mobs are excluded from sleep and do not break leads.
+7. **PersistenceRequired Protection:** mobs with `PersistenceRequired: 1b` do not despawn.
+8. **Dimension Change:** passing through a portal does not cause crashes or hangs.
+9. **Third-party AI / Blacklist:** bosses and non-`minecraft:` namespace entities do not sleep by default.
 
 ---
 
-## 5. Критерии приёмки Phase 7.2
+## 5. Phase 7.2 Acceptance Criteria
 
-1. **Инфраструктурный критерий:** Скрипты подготовки тестовой среды и парсинга результатов работают без ошибок и сбоев.
-2. **Безопасность данных:** Пользовательские миры и конфигурации в каталоге `run/` остаются нетронутыми.
-3. **Статистическая строгость:** Любые заявления о выигрыше производительности базируются на замере не менее 1200 тиков после 1200 тиков прогрева JIT, с обязательным сравнением P95 и P99 перцентилей.
-4. **Game Logic Invariant:** Ни один ванильный механизм деспавна, поводков или бирок не нарушается включением мода.
+1. **Infrastructure criterion:** Test environment setup scripts and result parsing scripts run cleanly without errors or failures.
+2. **Data safety:** User worlds and configurations in `run/` remain untouched.
+3. **Statistical rigor:** Any performance gain claims are based on at least 1200 ticks of measurement after 1200 ticks of JIT warmup, with mandatory comparison of P95 and P99 percentiles.
+4. **Game Logic Invariant:** No vanilla despawn, lead, or name-tag mechanic is broken by enabling the mod.

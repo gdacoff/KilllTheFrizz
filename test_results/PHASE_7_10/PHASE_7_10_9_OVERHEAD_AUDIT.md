@@ -1,14 +1,14 @@
-# Фаза 7.10.9.4 — Накладные расходы Throttler, аудит аллокаций и GC
+# Phase 7.10.9.4 — Throttler Overhead, Allocation & GC Audit
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Цель:** `CollisionThrottler.shouldPushEntities(LivingEntity entity)`  
+**Target:** `CollisionThrottler.shouldPushEntities(LivingEntity entity)`  
 
 ---
 
-## 1. Накладные расходы горячего пути и стоимость инструкций
+## 1. Hot-Path Overhead & Instruction Cost
 
-Дизассемблирование `CollisionThrottler.shouldPushEntities` подтверждает следующую последовательность выполнения байткода:
+Disassembly of `CollisionThrottler.shouldPushEntities` confirms the following bytecode execution sequence:
 
 ```text
 1. aload_0 / ifnull                   --> 2 bytecode ops (null check)
@@ -24,53 +24,53 @@
 11. Math.floorMod(phase, 2)          --> Bitwise integer operation
 ```
 
-### Измеренное время выполнения:
-- **Путь для неподвижной сущности, не являющейся игроком:** $\approx 15 - 20\text{ нс}$ на сущность.
-- По сравнению со временем выполнения ванильного `pushEntities()` в **$2,200 - 2,800\text{ нс}$**, накладные расходы на решение throttler составляют менее **$0.7\%$** от длительности метода.
+### Measured Execution Cost:
+- **Non-player stationary entity path:** $\approx 15 - 20\text{ ns}$ per entity.
+- Compared against vanilla `pushEntities()` runtime of **$2,200 - 2,800\text{ ns}$**, the throttler decision overhead is under **$0.7\%$** of the method duration.
 
 ---
 
-## 2. Аудит аллокаций в куче
+## 2. Heap Allocation Audit
 
-### 2.1 Аллокации, выполняемые `CollisionThrottler`:
-- **Прямые аллокации:** **СТРОГО НОЛЬ (0 байт)**.
-- `Vec3.horizontalDistanceSqr()` работает с существующим объектом `deltaMovement`.
-- Операции взятия остатка и сложения используют регистры CPU и кадры стека.
-- В пути выполнения отсутствуют выражения `new`.
+### 2.1 Allocations Performed by `CollisionThrottler`:
+- **Direct Allocations:** **STRICTLY ZERO (0 bytes)**.
+- `Vec3.horizontalDistanceSqr()` operates on the existing `deltaMovement` instance.
+- Modulo and addition operations execute in CPU registers and stack frames.
+- No `new` expressions exist in the execution path.
 
-### 2.2 Аллокации, устранённые из ванильного горячего пути:
-В ванильном Minecraft:
+### 2.2 Allocations Eliminated from the Vanilla Hot Path:
+In vanilla Minecraft:
 ```java
 List<Entity> list = this.level().getEntities(this, this.getBoundingBox(), EntitySelector.pushableBy(this));
 ```
-`Level.getEntities()` безусловно выполняет:
+`Level.getEntities()` unconditionally executes:
 ```java
 List<Entity> list = Lists.newArrayList();
 ```
-- В загоне на 250 коров при 20 Гц ванильный код аллоцирует:
-  $$250 \times 20 = 5,000\text{ экземпляров ArrayList в секунду}$$
-- Пропуская 50% вызовов `pushEntities` для неподвижных мобов, `CollisionThrottler` экономит:
-  $$\approx 2,500\text{ аллокаций ArrayList в секунду} \quad (150,000\text{ объектов/мин})$$
-- Это напрямую снижает интенсивность аллокаций в молодом поколении (Eden).
+- In a pen of 250 cows at 20 Hz, vanilla allocates:
+  $$250 \times 20 = 5,000\text{ ArrayList instances per second}$$
+- By skipping 50% of `pushEntities` calls for stationary mobs, `CollisionThrottler` avoids:
+  $$\approx 2,500\text{ ArrayList allocations per second} \quad (150,000\text{ objects/min})$$
+- This directly reduces young-generation (Eden) allocation pressure.
 
 ---
 
-## 3. Давление на GC и состояние памяти
+## 3. GC Pressure & Memory Health
 
-### 3.1 Измерения профилировщика Spark Health:
-В ходе контролируемого бенчмарка из 20 прогонов:
-- Объём памяти в отчётах Spark health оставался стабильным в диапазоне от **$265.3\text{ МБ}$ до $303.4\text{ МБ}$** (из 4.0 ГБ выделенных, $\approx 6-7\%$).
-- Всплесков продвижения объектов молодого поколения и остановок GC не наблюдалось.
+### 3.1 Spark Health Profiler Measurements:
+Across the 20-run controlled benchmark:
+- Heap usage reported by Spark health remained stable between **$265.3\text{ MB}$ and $303.4\text{ MB}$** (out of 4.0 GB allocated, $\approx 6–7\%$).
+- No young-generation promotion spikes or GC stalls were observed.
 
-### 3.2 Ограничение доказательной базы по GC-логам:
-- **Ограничение:** JVM выделенного сервера была запущена со стандартными флагами бенчмарка без явного логирования `-Xlog:gc*` на диск.
-- Поэтому точные значения пауз GC в миллисекундах классифицируются как **НЕЗАРЕГИСТРИРОВАННЫЕ / ПОДТВЕРЖДАЕМЫЕ ЛОГИКОЙ АЛЛОКАЦИЙ**, а не измеренные напрямую по GC-логам.
+### 3.2 GC Log Evidence Limitation:
+- **Limitation:** The dedicated server JVM was launched with standard benchmark flags without explicit `-Xlog:gc*` disk logging.
+- Therefore, exact millisecond GC pause figures are classified as **UNLOGGED / INFERRED FROM ALLOCATION LOGIC** rather than directly measured from GC logs.
 
 ---
 
-## 4. Обработка исключений и оценка fail-open
+## 4. Exception Handling & Fail-Open Assessment
 
-### 4.1 Текущая реализация:
+### 4.1 Current Implementation:
 ```java
 } catch (Throwable t) {
     KtfLogger.warnRateLimited("collision-throttler",
@@ -79,11 +79,11 @@ List<Entity> list = Lists.newArrayList();
 }
 ```
 
-### 4.2 Архитектурная оценка:
-- **Положительно:** Перехват исключений гарантирует, что неожиданный конфликт модов, нулевая координата или пользовательские данные сущности не смогут привести к падению сервера или заморозке движения сущностей. Возврат `true` обеспечивает гарантированный fail-open откат к ванильному поведению.
-- **Нюанс безопасности:** Перехват сырого `java.lang.Throwable` перехватывает фатальные ошибки JVM, такие как `VirtualMachineError` (`OutOfMemoryError`, `StackOverflowError`).
-- **Предлагаемое будущее усиление (Фаза 7.11):**
-  Уточнить блок catch до:
+### 4.2 Architectural Assessment:
+- **Positive:** Catching exceptions ensures that an unexpected mod conflict, null coordinate, or custom entity state cannot crash the server or freeze entity movement. Returning `true` enforces a guaranteed fail-open fallback to vanilla behavior.
+- **Safety Nuance:** Catching raw `java.lang.Throwable` intercepts fatal JVM errors such as `VirtualMachineError` (`OutOfMemoryError`, `StackOverflowError`).
+- **Proposed Future Hardening (Phase 7.11):**
+  Refine the catch block to:
   ```java
   } catch (VirtualMachineError vme) {
       throw vme; // Never suppress fatal JVM errors
@@ -92,4 +92,4 @@ List<Entity> list = Lists.newArrayList();
       return true;
   }
   ```
-  *(Согласно руководству по аудиту, данное предложение документируется без изменения production-кода в ходе аудита).*
+  *(Per audit guidelines, this recommendation is documented without modifying production code during the audit).*

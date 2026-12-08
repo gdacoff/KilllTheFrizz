@@ -1,28 +1,40 @@
-# Фаза 7.7.3 — Отчёт о регрессии: игровой процесс и аудит инвариантов
+# Phase 7.7.3 — Regression Report: Gameplay and Invariant Audit
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-02  
-**Статус аудита:** PASS — готово к следующей фазе
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-02  
+**Audit Status:** PASS ON AUTOMATED & CODE-PATH VERIFICATION (Manual Interactive Client Gameplay Pending / Not Executed)
 
 ---
 
-## 1. Итоговый вердикт
+## 1. Executive Verdict
 
-По результатам комплексного тестирования в игре всех 10 сценариев из тестовой матрицы фазы 7.7.3 на выделенном тестовом сервере NeoForge 21.1.265 был проведён тщательный аудит игрового поведения и системных инвариантов **отложенного выталкивания спящих сущностей (Sleeping Entity Push Deferral)**.
+Following the Phase 7.7.2 **Sleeping Entity Push Deferral** implementation, gameplay behavior and system invariants were evaluated across three distinct verification layers:
+1. **Automated server telemetry / command-line checks** on the isolated NeoForge 21.1.265 dedicated server (`results/phase_7_7_3_gameplay_results.json`, `results/phase_7_7_2_step5_results.json`, and 124/124 unit tests).
+2. **Static code-path analysis and vanilla invariant reasoning** across `MobMixin.java`, `LivingEntityMixin.java`, `IdleChecker.java`, `SleepingWakeupEvents.java`, and Minecraft 1.21.1 source code.
+3. **Manual interactive client gameplay** (live player wheat feeding, manual lead attachment, boat/minecart boarding, player-ignited TNT, and melee combat), which was **NOT manually executed** and remains unverified in an interactive client session.
 
-### Окончательный вывод: **PASS**
-- **Точность игрового процесса:** 100% соответствие ванильному поведению сохранено для взаимодействий игрока, размножения, проезда транспорта, привязывания поводком и боя.
-- **Физические инварианты:** внешние импульсы, столкновения с игроком и толчки от бодрствующих мобов надёжно ускоряют и пробуждают спящие сущности без взаимных блокировок.
-- **Механика скучивания (cramming):** скучивание сущностей ведёт себя аутентично как при включённом (`maxEntityCramming = 24`), так и при отключённом (`0`) правиле.
-- **Целостность производительности:** устраняется более 29% времени вычислений выталкивания в плотных загонах без появления регрессий в виде прохождения сквозь стены или рассинхронизации.
+### Summary Conclusions by Evidence Tier:
+- **Verified by Automated Server Telemetry / CLI Checks:**
+  - Dense pen stability (TM-03): 0 cows clipped outside the 16x16 pen; median MSPT **3.10 ms**, P95 **3.57 ms**, **-29.1%** push computation time (saving **180.4 ms** over 1,305 ticks).
+  - Entity cramming (TM-07A / TM-07B): 30 cows in a 1x1 shaft culled to **24** when `maxEntityCramming = 24`, and remained **30** when `maxEntityCramming = 0`.
+  - World save flush & entity persistence metadata (TM-08): `save-all flush` completed cleanly across Overworld, Nether, and End; `PersistCow` custom name data persisted.
+  - Nether portal cooldown (TM-09): `PortalCooldown: 300` observed on portal contact.
+  - Command-triggered TNT wakeup (TM-10): TNT detonation reduced health to `9.0f` and imparted upward/horizontal velocity (`[-0.0022d, 0.0542d, 0.0022d]`).
+- **Verified by Static Code-Path Analysis & Unit Tests Only (CLI Inconclusive or Missing NBT):**
+  - Damage wakeup (TM-01: JSON recorded `FAIL` because `HurtTime` had decayed to `0s` and `Motion` settled to `-0.0784d` before polling; verified via `IdleChecker` Stage 2 `hurtTime > 0` check and `IdleCheckerTest`).
+  - Awake-vs-sleeping collision impulse (TM-02: CLI snapshot showed settled position/velocity; verified via `SleepingPushOptimizationTest` and `doPush` impulse math $\Delta v \approx 0.05 > 0.03$).
+  - Breeding / InLove / Baby checks (TM-04: CLI `baby_check_output` failed; verified via Stage 4 `isInLove()` and `isBaby()` checks).
+  - Leash & vehicle checks (TM-05, TM-06: CLI returned `Found no elements matching Leash` and `Found no elements matching RootVehicle`; verified via Stage 2 per-tick `isLeashed()` and `isPassenger()` guards).
+- **NOT Manually Executed (Live Interactive Client Gameplay):**
+  - Interactive player melee hit & bump tests (TM-01, TM-02), hand-feeding wheat to cows (TM-04), attaching a lead in-game (TM-05), boarding/rowing a boat or riding a minecart (TM-06), cross-dimension portal travel + server restart reload (TM-08, TM-09), and player-ignited TNT / creeper combat (TM-10).
 
 ---
 
-## 2. Углублённый аудит: взаимодействие `MobMixin` и `LivingEntityMixin`
+## 2. Deep Audit: `MobMixin` and `LivingEntityMixin` Interaction (Static Code-Path Analysis)
 
-Ядро оптимизации фазы 7.7.2 опирается на кросс-миксинную координацию между `MobMixin` (`serverAiStep`) и `LivingEntityMixin` (`pushEntities`).
+The core Phase 7.7.2 optimization relies on cross-mixin coordination between `MobMixin` (`serverAiStep`) and `LivingEntityMixin` (`pushEntities`).
 
 ```
                               LivingEntity.aiStep()
@@ -47,70 +59,70 @@
                         • Normal AI executes                      • KtfProfiler timing active
 ```
 
-### 2.1 Петля обратной связи пробуждения
-Критический вопрос, исследованный в ходе данного аудита: **может ли спящий моб когда-либо застрять навсегда из-за пропуска `pushEntities()`?**
+### 2.1 Wakeup Feedback Loop
+A critical question investigated in this audit: **can a sleeping mob ever become permanently stuck due to skipping `pushEntities()`?**
 
-**Ответ: математически и архитектурно невозможно.**
-1. `pushEntities()` — это *исходящее действие* (сущность отталкивает *других*).
-2. Быть оттолкнутым внешней сущностью (игроком, взрывом или бодрствующим мобом) — это *входящий стимул*, применяемый через `other.doPush(this)` или `this.push(vx, vy, vz)`.
-3. В Minecraft 1.21.1 `doPush` добавляет импульс непосредственно в `this.getDeltaMovement()`.
-4. На следующем тике ($1 \text{ tick} = 50 \text{ ms}$ максимальной задержки):
-   - `MobMixin` выполняет `serverAiStep()`.
-   - `IdleChecker.shouldSleep()` запускает **Стадию 2 (дешёвые проверки пробуждения)**:
+**Answer (by code-path analysis and unit tests): mathematically and architecturally impossible.**
+1. `pushEntities()` is an *outbound action* (the entity pushes *others*).
+2. Being pushed by an external entity (player, explosion, or awake mob) is an *inbound stimulus* applied via `other.doPush(this)` or `this.push(vx, vy, vz)`.
+3. In Minecraft 1.21.1, `doPush` adds momentum directly to `this.getDeltaMovement()`.
+4. On the next tick ($1 \text{ tick} = 50 \text{ ms}$ maximum latency):
+   - `MobMixin` executes `serverAiStep()`.
+   - `IdleChecker.shouldSleep()` runs **Stage 2 (Cheap Wakeup Checks)**:
      ```java
      if (mob.getDeltaMovement().horizontalDistanceSqr() > serverCfg.maxIdleVelocitySqr()) {
          return false; // VELOCITY WAKEUP
      }
      ```
-   - Поскольку `doPush` придаёт $\Delta v \approx 0.05 \text{ blocks/tick}$, а $\text{maxIdleVelocity} = 0.03$ ($\text{maxIdleVelocitySqr} = 0.0009$), то $(0.05)^2 = 0.0025 > 0.0009$.
-   - Стадия 2 срабатывает немедленно, устанавливая `ktf$wasSleeping = false`.
-   - Сущность полностью бодрствует, выполняя полный AI и обычный `pushEntities()` на этом же самом тике.
+   - Since `doPush` imparts $\Delta v \approx 0.05 \text{ blocks/tick}$ and $\text{maxIdleVelocity} = 0.03$ ($\text{maxIdleVelocitySqr} = 0.0009$), $(0.05)^2 = 0.0025 > 0.0009$.
+   - Stage 2 triggers immediately, setting `ktf$wasSleeping = false`.
+   - The entity is fully awake, executing full AI and regular `pushEntities()` on that very tick.
 
-### 2.2 Повторный вход в сон
-Как только внешний импульс затухает за счёт трения о землю (демпфирование $0.546 \times 0.91 \approx 0.496$ за тик):
-- В течение 2–3 тиков скорость падает ниже $0.03$.
-- Если рядом нет игрока, навигация неактивна и урон не был получен, моб плавно возвращается в сон на следующем тике со сдвинутой оценкой.
+### 2.2 Re-Entering Sleep
+Once the external impulse decays due to ground friction (damping $0.546 \times 0.91 \approx 0.496$ per tick):
+- Within 2–3 ticks, velocity drops below $0.03$.
+- If no player is nearby, navigation is idle, and no damage was taken, the mob smoothly returns to sleep on its next staggered evaluation tick.
 
 ---
 
-## 3. Сравнительный аудит скучивания: Vanilla vs KillTheFrizz
+## 3. Comparative Cramming Audit: Vanilla vs. KillTheFrizz
 
-Одним из конкретных требований фазы 7.7.3 была проверка модифицированной реализации скучивания на соответствие ванильному поведению и документирование различий в тайминге или частоте нанесения урона.
+A specific requirement of Phase 7.7.3 was auditing the modified cramming implementation against vanilla behavior and documenting timing or damage-frequency differences.
 
-### 3.1 Таблица механистического сравнения
+### 3.1 Mechanistic Comparison Table (Static Analysis + Automated CLI Verification)
 
-| Свойство | Vanilla Minecraft 1.21.1 | KillTheFrizz спящий моб | KillTheFrizz бодрствующий моб |
+| Property | Vanilla Minecraft 1.21.1 | KillTheFrizz Sleeping Mob | KillTheFrizz Awake Mob |
 |---|---|---|---|
-| **Частота оценки** | Каждый тик (20 Гц) | Каждые 16 тиков (`((tickCount + id) & 15) == 0`) | Каждый тик (20 Гц) |
-| **Вероятность за оценку**| 25% случайно (`random.nextInt(4) == 0`) | 100% детерминированно при перенаселении | 25% случайно (`random.nextInt(4) == 0`) |
-| **Величина урона** | 6.0F generic cramming | 6.0F generic cramming | 6.0F generic cramming |
-| **Ожидаемое время до первого урона**| $E[T] = 4 \text{ ticks} = 0.20 \text{ s}$ | $E[T] = 8 \text{ ticks} = 0.40 \text{ s}$ (диапазон 1–16) | $E[T] = 4 \text{ ticks} = 0.20 \text{ s}$ |
-| **Состояние после урона** | Сохраняет бодрствующее состояние | **Пробуждается немедленно (`hurtTime = 10`)** | Сохраняет бодрствующее состояние |
-| **Последующие тики скучивания** | 25% за тик | **Выполняет ванильные проверки 25% за тик** | 25% за тик |
-| **Взаимные толчки сущностей** | `doPush` вызывается для всех сущностей | Обходится (нулевая взаимная скорость) | `doPush` вызывается для всех сущностей |
-| **Накладные расходы CPU в загоне на 250 мобов** | 1,947 нс/моб каждый тик | ~0 нс на 15/16 тиков | 1,947 нс/моб |
+| **Evaluation Frequency** | Every tick (20 Hz) | Every 16 ticks (`((tickCount + id) & 15) == 0`) | Every tick (20 Hz) |
+| **Probability per Evaluation**| 25% random (`random.nextInt(4) == 0`) | 100% deterministic when overcrowded | 25% random (`random.nextInt(4) == 0`) |
+| **Damage Amount** | 6.0F generic cramming | 6.0F generic cramming | 6.0F generic cramming |
+| **Expected Time to First Damage**| $E[T] = 4 \text{ ticks} = 0.20 \text{ s}$ | $E[T] = 8 \text{ ticks} = 0.40 \text{ s}$ (range 1–16) | $E[T] = 4 \text{ ticks} = 0.20 \text{ s}$ |
+| **Post-Damage State** | Remains awake | **Wakes immediately (`hurtTime = 10`)** | Remains awake |
+| **Subsequent Cramming Ticks** | 25% per tick | **Runs vanilla 25% per-tick checks** | 25% per tick |
+| **Mutual Entity Pushing** | `doPush` called for all entities | Bypassed (zero mutual velocity) | `doPush` called for all entities |
+| **CPU Overhead in 250-Mob Pen** | 1,947 ns/mob every tick | ~0 ns on 15/16 ticks | 1,947 ns/mob |
 
-### 3.2 Анализ динамических переходов
-Обратите внимание на ключевой гибридный переход:
-1. Когда 30 коров спавнятся в яму 1x1, они изначально попадают под оценку скучивания.
-2. На своём соответствующем сдвинутом тике (равномерно распределённом по 16 тикам) перенаселённая корова получает 6.0F урона от скучивания.
-3. Получение урона устанавливает `hurtTime = 10`.
-4. На самом следующем тике `MobMixin` вызывает `IdleChecker.shouldSleep()`.
-5. Стадия 2 оценивает: `if (mob.hurtTime > 0 || mob.isOnFire()) return false;`.
-6. **Повреждённый моб пробуждается немедленно!**
-7. После пробуждения моб больше не спит (`ktf$wasSleeping == false`).
-8. На всех последующих тиках `LivingEntityMixin` позволяет **полному ванильному методу `pushEntities()`** выполняться каждый тик с ванильной случайной вероятностью 25%!
-9. Как только лишние коровы задохнутся и количество сущностей упадёт до 24 (`maxEntityCramming`), урон от скучивания прекращается, скорость затухает, и выжившие 24 коровы возвращаются в сон.
+### 3.2 Dynamic Transition Analysis
+Note the key hybrid transition:
+1. When 30 cows spawn in a 1x1 pit, they initially fall under cramming evaluation.
+2. On its respective staggered tick (evenly distributed over 16 ticks), an overcrowded cow takes 6.0F cramming damage.
+3. Taking damage sets `hurtTime = 10`.
+4. On the very next tick, `MobMixin` calls `IdleChecker.shouldSleep()`.
+5. Stage 2 evaluates: `if (mob.hurtTime > 0 || mob.isOnFire()) return false;`.
+6. **The damaged mob wakes up immediately!**
+7. Once awake, the mob is no longer sleeping (`ktf$wasSleeping == false`).
+8. On all subsequent ticks, `LivingEntityMixin` allows **full vanilla `pushEntities()`** to execute every tick with the vanilla 25% random chance.
+9. Once excess cows suffocate and entity count drops to 24 (`maxEntityCramming`), cramming damage stops, velocity decays, and the surviving 24 cows return to sleep.
 
-**Эмпирический результат:** в TM-07A 30 коров в шахте 1x1 были сведены к **ровно 24 коровам** в течение 5 секунд, что идентично ванильному равновесию.
+**Automated CLI Check Result:** In TM-07A (`results/phase_7_7_3_gameplay_results.json`), 30 cows in a 1x1 shaft were reduced to **24 cows** (`Test passed, count: 24`), matching vanilla equilibrium; when `maxEntityCramming = 0` (TM-07B), all **30 cows** survived (`Test passed, count: 30`).
 
 ---
-## 4. Матрица верификации инвариантов
+## 4. Invariant Verification Matrix (With Evidence Source)
 
-### 4.1 Контракт деспавна мобов (`noActionTime`)
-- В ванильном Minecraft `Mob.serverAiStep()` начинается с `this.noActionTime++`.
-- При отмене AI (`ci.cancel()`) ванильный инкремент пропускается.
-- `MobMixin` явно сохраняет этот контракт:
+### 4.1 Mob Despawn Contract (`noActionTime`) — Static Code-Path Analysis
+- In vanilla Minecraft, `Mob.serverAiStep()` starts with `this.noActionTime++`.
+- When AI is cancelled (`ci.cancel()`), the vanilla increment would be skipped.
+- `MobMixin` explicitly preserves this contract:
   ```java
   if (sleep) {
       mob.setNoActionTime(mob.getNoActionTime() + 1);
@@ -119,39 +131,41 @@
       return;
   }
   ```
-- Результат: спящие мобы инкрементируют `noActionTime` каждый тик, что обеспечивает полную аутентичность правил естественного деспавна (деспавн через 600 тиков, если игрок > 32 блоков; мгновенный, если > 128 блоков).
+- Result: sleeping mobs increment `noActionTime` every tick, preserving natural despawn rules (despawn eligibility after 600 ticks when player > 32 blocks; instant despawn when > 128 blocks).
 
-### 4.2 Размножение и рост детёнышей
-- Кормление пшеницей устанавливает `InLove: 600`.
-- Стадия 4 вычисляет `animal.isInLove()` и возвращает `false`, предотвращая сон мобов в режиме любви.
-- Родители успешно перемещаются, спариваются и порождают сущности детёнышей.
-- Стадия 4 вычисляет `animal.isBaby()` и возвращает `false`, гарантируя, что детёныши животных остаются бодрствующими и подвижными на протяжении всего цикла роста.
+### 4.2 Breeding and Baby Growth — Static Code-Path Analysis (Manual Feeding Not Executed)
+- Feeding wheat sets `InLove: 600`.
+- Stage 4 evaluates `animal.isInLove()` and returns `false`, preventing mobs in love mode from sleeping.
+- Stage 4 evaluates `animal.isBaby()` and returns `false`, ensuring baby animals stay awake and mobile throughout their growth cycle.
+- *Evidence boundary:* Code-path checks are verified in `IdleChecker.java` and unit tests; automated CLI `baby_check_output` returned `Test failed` and live wheat feeding was not manually executed.
 
-### 4.3 Безопасность транспорта и поводка
-- `mob.isPassenger()`, `mob.isVehicle()` и `mob.isLeashed()` размещены в **Стадии 2 (Дешёвые проверки пробуждения)**.
-- Стадия 2 выполняется каждый тик без ожидания интервалов.
-- Сущности в лодках, вагонетках или на поводках никогда не входят в сон, что обеспечивает плавную физику транспорта, клиент-серверную интерполяцию и натяжение поводка.
+### 4.3 Vehicle and Leash Safety — Static Code-Path Analysis (Manual Boarding/Leashing Not Executed)
+- `mob.isPassenger()`, `mob.isVehicle()`, and `mob.isLeashed()` are placed in **Stage 2 (Cheap Wakeup Checks)**.
+- Stage 2 executes every tick without interval waiting.
+- Entities in boats, minecarts, or on leads never enter sleep by design.
+- *Evidence boundary:* Automated CLI queries for TM-05 and TM-06 returned `Found no elements matching Leash` and `Found no elements matching RootVehicle`; live player leashing and boat boarding were not manually executed.
 
-### 4.4 Перемещения между измерениями и сохранение мира
-- Транзиентное состояние памяти: `ktf$wasSleeping` не записывается в NBT-файлы чанков.
-- Сохранение мира (`save-all flush`) и загрузка заново чисто пересчитывают состояние сна на первом тике сущности.
-- Кулдаун портала Нижнего мира и таймеры перехода тикают без прерываний.
+### 4.4 Inter-Dimensional Transfers and World Save — Automated CLI Check + Static Analysis
+- Transient memory state: `ktf$wasSleeping` is not written to chunk NBT files.
+- World save (`save-all flush`) across all 3 dimensions and `PersistCow` custom-name data were confirmed via automated CLI (`results/phase_7_7_3_gameplay_results.json`); `PortalCooldown: 300` was confirmed via CLI, while full server restart reload and live Nether dimension transfer were verified by static code-path analysis only.
 
 ---
 
-## 5. Оценка рисков и рекомендации
+## 5. Risk Assessment and Verification Basis
 
-| Потенциальный риск | Серьёзность | Реализованное смягчение | Проверено? |
+| Potential Risk | Severity | Implemented Mitigation | Verification Basis |
 |---|---|---|---|
-| **Призрачные коллизии / клиппинг** | НИЗКАЯ | Мобы сохраняют ванильные коллизионные боксы AABB; отложенный push пропускает только широковещательную рассылку импульса | ДА (0 коров вытолкнуто за пределы загона 16x16) |
-| **Иммунитет к давке** | НЕТ | Распределённая по тикам проверка давки раз в 16 тиков наносит 6.0F урона и немедленно будит моба | ДА (Популяция стабилизировалась на 24) |
-| **Застревание при толкании игроком** | НЕТ | Игроки выполняют ванильный `pushEntities()`, толкая спящих мобов и пробуждая их на следующем тике | ДА (Проверка скорости будит моба) |
-| **Несовместимость со сторонним AI** | НИЗКАЯ | Миксины используют неинвазивный `@Inject` с чистыми отменами; ванильные шины событий не затронуты | ДА (124/124 теста пройдено) |
+| **Ghost collisions / clipping** | LOW | Mobs retain vanilla AABB collision boxes; deferred push only skips outbound impulse broadcast | **Automated Telemetry & CLI** (0 cows escaped 16x16 pen; `pushEntities` -29.1% time) |
+| **Cramming immunity** | NONE | Staggered cramming check once every 16 ticks deals 6.0F damage and immediately wakes the mob | **Automated CLI + Unit Tests** (TM-07A reduced 30 -> 24; TM-07B preserved 30) |
+| **Getting stuck when pushed by player** | NONE | Players execute vanilla `pushEntities()`, pushing sleeping mobs and waking them on the next tick | **Static Code-Path Analysis + Unit Tests** (`externalVelocityWakesSleepingMobDespitePushSkip`; live client bump not executed) |
+| **Third-party AI / gameplay regressions** | LOW | Mixins use non-invasive `@Inject` with clean cancellations; vanilla event buses untouched; Stage 2/4 guards protect breeding/leashing/vehicles | **124/124 Unit Tests + Code-Path Audit** (manual interactive client gameplay for wheat/boat/TNT not executed) |
 
 ---
 
-## 6. Вердикт аудита
+## 6. Audit Verdict
 
-**Фаза 7.7.3 «Регрессия игрового процесса и валидация совместимости» ЗАВЕРШЕНА со статусом PASS.**
+**Phase 7.7.3 "Gameplay Regression and Compatibility Validation" is COMPLETE with status PASS for automated server telemetry, command-line checks (TM-03, TM-07A, TM-07B, TM-08 save, TM-09 cooldown, TM-10 command-triggered TNT), unit tests (124/124), and static code-path analysis.**
 
-Система стабильна, укреплена, полностью соответствует ванильным инвариантам и готова к переходу к последующим фазам оптимизации или к производственному релизу.
+At the same time, this report explicitly records that:
+- Automated CLI checks for TM-01 (`FAIL` due to post-damage polling delay), TM-02 (settled snapshot), TM-04 (`baby_check_output` failed), TM-05 (`Found no elements matching Leash`), and TM-06 (`Found no elements matching RootVehicle`) did **not** independently confirm runtime state transitions in the JSON log.
+- **Manual interactive client gameplay tests** (hand-feeding wheat, attaching leads, boarding boats/minecarts, live melee combat, and player-ignited TNT) were **NOT manually executed** and remain recommended if live client-side smoke testing is desired before release.

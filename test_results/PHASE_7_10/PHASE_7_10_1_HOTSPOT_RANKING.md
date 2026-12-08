@@ -1,40 +1,40 @@
-# Фаза 7.10.1 — Ранжирование узких мест после 7.9
+# Phase 7.10.1 — Post-7.9 Hotspot Ranking
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Цель:** Идентификация и приоритизация оставшихся узких мест обработки сущностей  
+**Objective:** Identify and prioritize remaining entity processing bottlenecks  
 
 ---
 
-## 1. Матрица ранжирования узких мест
+## 1. Hotspot Ranking Matrix
 
-| Ранг | Подсистема-узкое место | Целевые методы | Измеренная стоимость CPU (150 тиков) | Потенциал оптимизации | Сложность | Риск для геймплея | Рекомендация |
+| Rank | Bottleneck Subsystem | Target Methods | Measured CPU Cost (150 Ticks) | Optimization Potential | Complexity | Gameplay Risk | Recommendation |
 |:---:|---|---|:---:|:---:|:---:|:---:|:---:|
-| **#1** | **Broadphase коллизий сущностей и расталкивание** | `LivingEntity.pushEntities()`, `Level.getEntities()`, `doPush()` | **97.7 мс** на 250 коровах (70% тика сущностей) | **Высокий (40–60%)** | Средняя | Низкий | **ПЕРВООЧЕРЕДНАЯ ЦЕЛЬ (Фаза 7.10.2 / 7.10.5)** |
-| **#2** | **Навигация пассивных мобов и блуждание в загонах** | `PathNavigation.tick()`, `RandomStroll.tick()` | **41.9 мс** на 250 коровах | Средний (20–30%) | Высокая | Средний | Вторичное исследование (Фаза 7.10.3) |
-| **#3** | **Остаточная активная нагрузка Brain жителей** | `Brain.startEachNonRunningBehavior()` | **383.6 мс** на 40 деревень | Средний (15–25%) | Высокая | Высокий | Стабилизировано в 7.9; держать в резерве |
-| **#4** | **Хитинг аллокаций списков сущностей** | `Level.getEntities()` $\to$ `new ArrayList()` | Тысячи аллокаций/тик | Средний (давление на GC) | Низкая | Низкий | Синергия с узким местом #1 |
+| **#1** | **Entity Collision Broadphase & Pushing** | `LivingEntity.pushEntities()`, `Level.getEntities()`, `doPush()` | **97.7 ms** on 250 cows (70% of entity tick) | **High (40–60%)** | Medium | Low | **PRIMARY TARGET (Phase 7.10.2 / 7.10.5)** |
+| **#2** | **Passive Mob Navigation & Pen Wandering** | `PathNavigation.tick()`, `RandomStroll.tick()` | **41.9 ms** on 250 cows | Medium (20–30%) | High | Medium | Secondary Investigation (Phase 7.10.3) |
+| **#3** | **Residual Active Villager Brain Load** | `Brain.startEachNonRunningBehavior()` | **383.6 ms** across 40 villagers | Medium (15–25%) | High | High | Stabilized in 7.9; keep in reserve |
+| **#4** | **Entity List Allocation Churn** | `Level.getEntities()` $\to$ `new ArrayList()` | Thousands of allocations/tick | Medium (GC pressure) | Low | Low | Synergizes with Bottleneck #1 |
 
 ---
 
-## 2. Углублённый анализ: узкое место #1 — доминирование `pushEntities()`
+## 2. Deep-Dive Analysis: Bottleneck #1 — `pushEntities()` Dominance
 
-### Эмпирические данные
-В рабочей нагрузке 1 (250 коров в загоне 5x5):
-- `pushEntities()`: **97.7 мс** (в среднем 2,623 нс на вызов при 37,241 вызовах).
-- `serverAiStep()`: **41.9 мс** (в среднем 1,123 нс на вызов).
-- `pushEntities()` потребляет **в 2.33 раза больше времени CPU**, чем навигация ИИ, цели и сенсорные обновления вместе взятые!
+### Empirical Data
+In Workload 1 (250 cows in a 5x5 pen):
+- `pushEntities()`: **97.7 ms** (2,623 ns avg/call across 37,241 calls).
+- `serverAiStep()`: **41.9 ms** (1,123 ns avg/call).
+- `pushEntities()` consumes **2.33x more CPU time** than AI navigation, goals, and sensor updates combined.
 
-### Почему `pushEntities()` настолько дорог?
-1. **Попарная сложность $O(N^2)$:** Каждая живая сущность выполняет `level().getEntities(this, this.getBoundingBox(), pushableBy(this))` каждый тик. При 250 коровах на малой площади это даёт $250 \times 250 = 62,500$ проверок каждый тик ($1,250,000$ в секунду).
-2. **Хитинг аллокаций:** Каждый вызов сущности создаёт `new ArrayList()` в `Level.getEntities()`. 250 вызовов/тик $= 5,000$ аллокаций списков в секунду в Eden space.
-3. **Дублирование двойного расталкивания:** Когда Корова A обрабатывает Корову B, `doPush(B)` расталкивает и A, и B. Когда Корова B тикает позже в том же тике, `doPush(A)` расталкивает и B, и A второй раз! Импульс физики коллизий вычисляется и применяется дважды на каждую сталкивающуюся пару.
+### Why Is `pushEntities()` So Expensive?
+1. **Pairwise $O(N^2)$ Complexity:** Every living entity runs `level().getEntities(this, this.getBoundingBox(), pushableBy(this))` every tick. With 250 cows in a confined space, this produces $250 \times 250 = 62,500$ checks every tick ($1,250,000$ per second).
+2. **Allocation Churn:** Every entity call creates `new ArrayList()` inside `Level.getEntities()`. 250 calls/tick $= 5,000$ list allocations per second in Eden space.
+3. **Double-Push Duplication:** When Cow A processes Cow B, `doPush(B)` pushes both A and B. When Cow B ticks later in the same tick, `doPush(A)` pushes both B and A a second time. Collision physics impulse is computed and applied twice per colliding pair.
 
 ---
 
-## 3. Решение по следующим подфазам
+## 3. Sub-Phase Execution Plan
 
-- **Фаза 7.10.2:** Выполнить углублённое исследование исходного кода Broadphase коллизий сущностей (`pushEntities()`).
-- **Фаза 7.10.3:** Выполнить исследование навигации пассивных мобов (`PathNavigation`).
-- **Фаза 7.10.4:** Профилировать вторичные узкие места.
-- **Фаза 7.10.5:** Реализовать целевую оптимизацию для **узкого места #1** (Broadphase коллизий / оптимизация расталкивания).
+- **Phase 7.10.2:** Conduct an in-depth source-level investigation of entity collision broadphase (`pushEntities()`).
+- **Phase 7.10.3:** Conduct an investigation of passive mob navigation (`PathNavigation`).
+- **Phase 7.10.4:** Profile secondary hotspots.
+- **Phase 7.10.5:** Implement targeted optimization for **Bottleneck #1** (collision broadphase / push optimization).

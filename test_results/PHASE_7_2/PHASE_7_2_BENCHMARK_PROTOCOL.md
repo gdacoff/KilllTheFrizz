@@ -1,52 +1,52 @@
-# Фаза 7.2 — Воспроизводимый протокол бенчмарка: SAFE vs OFF
+# Phase 7.2 — Reproducible Benchmark Protocol: SAFE vs OFF
 
-**Проект:** KilllTheFrizz  
-**Тестируемый модуль:** `SleepingEntities`  
-**Платформа:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21  
-**Инструмент профилирования:** Spark 1.10.124-neoforge  
-
----
-
-## 1. Научный регламент и защита достоверности (mc-benchmark-integrity)
-
-Для исключения случайных флуктуаций, троттлинга ОС и неравномерности прогрева JIT C2 компилятора устанавливаются строгие правила:
-
-1. **Изоляция тестовой среды:**
-   - Тестирование проводится на выделенном локальном сервере (`test-environment/server/`).
-   - Игровой мир: суперплоский (`generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:stone","height":3},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}`).
-   - Заморозка времени: `/gamerule doDaylightCycle false` и `/time set noon`.
-   - Заморозка погоды: `/gamerule doWeatherCycle false` и `/weather clear`.
-   - Отключение случайного спавна: `/gamerule doMobSpawning false`.
-2. **Фиксация нагрузки:**
-   - Пул мобов: ровно **250 взрослых коров** (`cow`), запертых в прозрачном кубе 16x16 на высоте Y=65.
-   - Тег `{PersistenceRequired: 1b}` предотвращает непреднамеренный деспавн во время замера.
-   - Позиция наблюдателя: игрок в режиме spectator зафиксирован на координатах `0, 70, 0` (дистанция до центра загона ровно 40 блоков, что строго превышает `sleepRadius = 16`).
-3. **Обязательный прогрев JVM (JIT C2 Warmup):**
-   - Перед стартом замера сервер обязан отработать не менее **1200 тиков (60 секунд)** под целевой нагрузкой.
-   - Во время прогрева JIT-компилятор HotSpot компилирует и инлайнит методы `Mob.serverAiStep()`, `IdleChecker.shouldSleep()`, вызовы NeoForge EventBus.
-4. **Объём выборки замера:**
-   - Не менее **1200 тиков** (1 минута при 20 TPS) на каждый режим (`SAFE` и `OFF`).
-5. **Метрическая строгость:**
-   - Запрещено делать выводы только по среднему MSPT (`Mean`).
-   - Обязателен сбор перцентилей задержки: **P50 (медиана)**, **P95 (хвост задержки)**, **P99 (микроспайки)**.
-   - Фиксация пауз сборщика мусора (GC) через `/spark gc`.
+**Project:** KilllTheFrizz  
+**Module Under Test:** `SleepingEntities`  
+**Platform:** Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21  
+**Profiling Tool:** Spark 1.10.124-neoforge  
 
 ---
 
-## 2. Пошаговый сценарий проведения замера
+## 1. Scientific Protocol and Integrity Guard (`mc-benchmark-integrity`)
 
-### Фаза А. Замер Baseline (Режим OFF)
+To eliminate random fluctuations, OS throttling, and uneven JIT C2 compiler warmup, strict rules are enforced:
 
-1. **Подготовка сервера:**
+1. **Test environment isolation:**
+   - Testing is conducted on a dedicated local server (`test-environment/server/`).
+   - Game world: superflat (`generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:stone","height":3},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}`).
+   - Freeze time: `/gamerule doDaylightCycle false` and `/time set noon`.
+   - Freeze weather: `/gamerule doWeatherCycle false` and `/weather clear`.
+   - Disable random spawns: `/gamerule doMobSpawning false`.
+2. **Load fixation:**
+   - Mob pool: exactly **250 adult cows** (`cow`), enclosed in a 16x16 transparent cube at Y=65.
+   - The `{PersistenceRequired: 1b}` tag prevents unintended despawns during measurement.
+   - Observer position: player in spectator mode fixed at coordinates `0, 70, 0` (distance to pen center is exactly 40 blocks, strictly exceeding `sleepRadius = 16`).
+3. **Mandatory JVM warmup (JIT C2 Warmup):**
+   - Before starting measurement, the server must run for at least **1200 ticks (60 seconds)** under target load.
+   - During warmup, the HotSpot JIT compiler compiles and inlines `Mob.serverAiStep()`, `IdleChecker.shouldSleep()`, and NeoForge EventBus calls.
+4. **Measurement sample size:**
+   - At least **1200 ticks** (1 minute at 20 TPS) per mode (`SAFE` and `OFF`).
+5. **Statistical rigor:**
+   - Drawing conclusions solely from mean MSPT (`Mean`) is prohibited.
+   - Latency percentiles must be collected: **P50 (median)**, **P95 (tail latency)**, **P99 (micro-spikes)**.
+   - Garbage collector (GC) pauses must be recorded via `/spark gc`.
+
+---
+
+## 2. Step-by-Step Measurement Procedure
+
+### Phase A. Baseline Measurement (OFF Mode)
+
+1. **Prepare the server:**
    ```bash
    python tools/validation/scripts/setup_test_environment.py off
    ```
-2. **Запуск тестового сервера:**
-   Запустите файл:
-   `test-environment/server/start_benchmark_server.bat` (Windows) или `.sh` (Linux).
-3. **Подключение к серверу:**
-   Зайдите в игру на `localhost:25565`.
-4. **Инициализация окружения (выполнить в консоли сервера или в чате):**
+2. **Start the test server:**
+   Run:
+   `test-environment/server/start_benchmark_server.bat` (Windows) or `.sh` (Linux).
+3. **Connect to the server:**
+   Join the game at `localhost:25565`.
+4. **Initialize the environment (execute in server console or chat):**
    ```text
    /gamerule doDaylightCycle false
    /gamerule doWeatherCycle false
@@ -59,90 +59,90 @@
    /gamemode spectator @p
    /teleport @p 0 70 0 0 0
    ```
-5. **Спавн 250 коров:**
-   Выполните спавн мобов в центр загона `(0, 65, 40)`:
+5. **Spawn 250 cows:**
+   Spawn mobs at the center of the pen `(0, 65, 40)`:
    ```text
    /execute positioned 0 65 40 run summon cow ~ ~ ~ {Age:0,PersistenceRequired:1b}
    ```
-   *(Повторить до достижения 250 коров. Проверка количества: `/execute if entity @e[type=cow]`)*.
-6. **Прогрев JIT (60 секунд):**
-   Подождите 60 секунд.
-7. **Старт замера Spark (Baseline):**
+   *(Repeat until reaching 250 cows. Count verification: `/execute if entity @e[type=cow]`)*.
+6. **JIT Warmup (60 seconds):**
+   Wait 60 seconds.
+7. **Start Spark Measurement (Baseline):**
    ```text
    /spark sampler --timeout 60
    /spark tickmonitoring --threshold 40
    ```
-8. **Фиксация результатов:**
-   - По завершении таймера Spark выдаст ссылку на онлайн-отчёт (сохранить URL).
-   - Запросить сводку по тикам:
+8. **Record results:**
+   - Once the timer completes, Spark will output a link to the online report (save the URL).
+   - Request the tick summary:
      ```text
      /spark health --memory
      ```
-   - Запросить статистику KillTheFrizz:
+   - Request KillTheFrizz statistics:
      ```text
      /killthefrizz stats
      ```
-   - Сохранить лог замера в `results/benchmark_off_log.txt`.
+   - Save the measurement log to `results/benchmark_off_log.txt`.
 
 ---
 
-### Фаза Б. Замер Оптимизации (Режим SAFE)
+### Phase B. Optimization Measurement (SAFE Mode)
 
-1. **Переключение на режим SAFE:**
+1. **Switch to SAFE mode:**
    ```text
    /killthefrizz preset SAFE
    /killthefrizz config reload
    ```
-   *(Либо остановить сервер, выполнить `python tools/validation/scripts/setup_test_environment.py safe` и перезапустить)*.
-2. **Проверка активации спящего режима:**
-   Выполните:
+   *(Or stop the server, run `python tools/validation/scripts/setup_test_environment.py safe`, and restart)*.
+2. **Verify sleep mode activation:**
+   Run:
    ```text
    /killthefrizz stats
    ```
-   Убедитесь, что:
-   - `Sleeping entities (last published)` находится в районе **240–250**.
-   - `Skipped AI ticks` непрерывно увеличивается со скоростью ~5000 тиков/сек.
-3. **Прогрев JIT (60 секунд):**
-   Подождите 60 секунд для стабилизации оптимизированного пути исполнения.
-4. **Старт замера Spark (SAFE Mode):**
+   Verify that:
+   - `Sleeping entities (last published)` is around **240–250**.
+   - `Skipped AI ticks` continuously increases at ~5000 ticks/sec.
+3. **JIT Warmup (60 seconds):**
+   Wait 60 seconds for the optimized execution path to stabilize.
+4. **Start Spark Measurement (SAFE Mode):**
    ```text
    /spark sampler --timeout 60
    /spark tickmonitoring --threshold 40
    ```
-5. **Фиксация результатов:**
-   - Скопировать сгенерированный Spark URL.
-   - Снять показатели:
+5. **Record results:**
+   - Copy the generated Spark URL.
+   - Capture metrics:
      ```text
      /spark health --memory
      /killthefrizz stats
      ```
-   - Сохранить лог замера в `results/benchmark_safe_log.txt`.
+   - Save the measurement log to `results/benchmark_safe_log.txt`.
 
 ---
 
-## 3. Автоматическая обработка и сопоставление результатов
+## 3. Automated Processing and Result Comparison
 
-После сохранения логов замера выполните утилиту анализа:
+After saving the measurement logs, run the analysis utility:
 
 ```bash
 python tools/validation/scripts/parse_benchmark_results.py results/benchmark_safe_log.txt results/benchmark_off_log.txt results/
 ```
 
-Скрипт автоматически:
-1. Рассчитает точные квантили задержки: Mean, P50, P95, P99, Min, Max, StDev.
-2. Вычислит дельту снижения MSPT и процент экономии.
-3. Сформирует отчёты:
+The script automatically:
+1. Computes exact latency quantiles: Mean, P50, P95, P99, Min, Max, StDev.
+2. Calculates MSPT reduction delta and percentage savings.
+3. Generates reports:
    - `results/benchmark_comparison.json`
    - `results/benchmark_comparison.csv`
-4. Сгенерирует готовую сравнительную таблицу для отчёта.
+4. Produces a ready-to-use comparison table for the report.
 
 ---
 
-## 4. Контрольные вопросы валидности замера
+## 4. Measurement Validity Checklist
 
-Перед утверждением результатов ответьте на чек-лист:
-- [ ] Одинаково ли количество коров (ровно 250) в обоих тестах?
-- [ ] Совпадала ли дистанция игрока (ровно 40 блоков)?
-- [ ] Был ли выдержан 60-секундный прогрев до включения замера?
-- [ ] Не было ли во время замера сторонних фоновых задач ОС (обновления, индексация диска)?
-- [ ] Отражает ли Spark flame graph снижение доли `serverAiStep` в общем времени тика?
+Before approving results, check off every item:
+- [ ] Was the cow count identical (exactly 250) in both tests?
+- [ ] Did the player distance match (exactly 40 blocks)?
+- [ ] Was the 60-second warmup observed before starting measurement?
+- [ ] Were there no background OS tasks (updates, disk indexing) running during measurement?
+- [ ] Does the Spark flame graph reflect a reduced share of `serverAiStep` in total tick time?

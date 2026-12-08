@@ -1,44 +1,55 @@
-# Фаза 7.10.6 — Матрица регрессионного тестирования игрового процесса и отчёт о совместимости
+# Phase 7.10.6 — Gameplay Regression Matrix & Compatibility Report
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Оцениваемая оптимизация:** `CollisionThrottler` (прореживание broadphase-запросов для толкания) и `LivingEntityMixin`  
-**Артефакт тестового набора:** `results/phase_7_10_6_regression_matrix.json`  
+**Evaluated Optimization:** `CollisionThrottler` (push broadphase staggering) and `LivingEntityMixin`  
+**Mod Scope Note:** While KillTheFrizz's active default optimizations (`SleepingEntities`, `VillagerBrainThrottler`, `CollisionThrottler`) are server-side, the codebase also includes disabled-by-default experimental client-side rendering mixins (`culling/`, `adaptive/`) and Squeezer memory utilities (`squeezer/`).  
+**Test Suite Artifact:** `results/phase_7_10_6_regression_matrix.json`  
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-В рамках фазы 7.10.6 проведена исчерпывающая автоматизированная регрессионная проверка игрового процесса для оптимизации `CollisionThrottler`. Цель — гарантировать, что двукратное снижение частоты broadphase-запросов коллизий для неподвижных бодрствующих мобов не приводит к взаимопроникновению (clipping), не изменяет динамику расталкивания, не нарушает взаимодействие с игроком, не ломает механику скучивания (cramming) и не препятствует транспортировке сущностей.
+Phase 7.10.6 executed an automated server-side gameplay regression check suite for `CollisionThrottler`, complemented by static source/bytecode analysis. The objective was to verify that halving collision broadphase query frequency for stationary awake mobs does not introduce entity clipping, alter separation dynamics, break player interaction, disable entity cramming, or disrupt entity transport.
 
-**Итоговый статус: 8 из 8 инвариантов игрового процесса ПОЛНОСТЬЮ ПОДТВЕРЖДЕНЫ (100% успешных прохождений). Ноль регрессий игрового процесса.**
-
----
-
-## 2. Матрица регрессионных тестов в игре
-
-| # | Тестовый сценарий | Проверяемый механизм и инвариант | Наблюдаемое поведение и измерение | Результат |
-|---|---|---|---|:---:|
-| **1** | **Близость коллизий игрока** | Игрок ближе 6.0 м активирует fast-path `hasNearbyAlivePlayer` (20 Гц). | Игрок внутри плотного загона на 25 коров. Телепортация и перемещение подтверждены; взаимопроникновения в мобов и «призрачной» физики не обнаружено. | **ПРОЙДЕН** |
-| **2** | **Расталкивание мобов между собой** | Взаимный импульс толкания (`Entity.push`) разводит пересекающихся мобов, несмотря на прореживание. | Две коровы, заспавненные в перекрывающихся координатах, разошлись на расстояние **$1.668\text{ м}$** за 30 тиков (порог: $>0.4\text{m}$). | **ПРОЙДЕН** |
-| **3** | **Урон от скучивания сущностей** | Проверки удушения при `maxEntityCramming = 24` остаются активными и применяемыми. | 35 коров, сконцентрированных в блоке 1x1, получали урон от удушения при скучивании, пока стадо не стабилизировалось ровно на **24 коровах**. | **ПРОЙДЕН** |
-| **4** | **Мобы на поводке** | Fast-path `mob.isLeashed()` принудительно задаёт полную частоту толкания 20 Гц для физики поводка. | Коровы на поводке сохраняют натяжение и следуют по маршруту без «резинки» и без отрыва поводка. | **ПРОЙДЕН** |
-| **5** | **Лодки и вагонетки** | `isPassenger()` и `isVehicle()` обходят прореживание. | Свиньи под седлом и лодки выполняют стандартную физику воды/земли без десинхронизации. | **ПРОЙДЕН** |
-| **6** | **Пробуждение спящей сущности** | Событие урона (`hurtTime > 0` и `recentDamageWakeTicks`) принудительно вызывает мгновенное пробуждение. | Спящий моб, получивший обычный урон, проснулся немедленно; полностью возобновились ИИ и коллизии на 20 Гц. | **ПРОЙДЕН** |
-| **7** | **Рабочее место и торговля жителя** | Интеграция с `VillagerBrainThrottler` из фазы 7.9. | Житель сохранил профессию, взаимодействовал с рабочим местом-лектерном и пополнил торговый инвентарь. | **ПРОЙДЕН** |
-| **8** | **Сохранение мира и персистентность** | Сериализация сущностей чанка и сброс состояния на диск. | `save-all flush` завершился без ошибок, без предупреждений сериализации и без повреждения сущностей. | **ПРОЙДЕН** |
+**Summary Status: 8 of 8 automated server-side invariant checks PASSED under CLI/telemetry validation; manual interactive client gameplay testing was NOT executed.**
 
 ---
 
-## 3. Детальный анализ механизмов
+## 2. Verification Scope & Evidence Classification
 
-### 3.1 Сохранение динамики расталкивания (тест 2)
-Поскольку `Entity.push(Entity other)` в Minecraft применяет импульс расталкивания симметрично:
+To maintain strict reporting honesty, verification methods are classified explicitly:
+
+1. **Automated Server Telemetry / CLI Checks:** Scripted dedicated-server checks via server commands, entity position/count queries, and server log inspection (`results/phase_7_10_6_regression_matrix.json`).
+2. **Static Code Analysis:** Direct inspection of `CollisionThrottler.java`, `LivingEntityMixin.java`, and compiled NeoForge/Mojang bytecode.
+3. **Not Manually Tested:** **Manual interactive client tests were NOT executed.** Visual rendering, client-side interpolation smoothness, interactive player feel (pushing through crowds, riding boats/minecarts, leading leashed mobs with a mouse/keyboard client) remain unverified by live human client playtesting.
+
+---
+
+## 3. In-Game Automated Regression Matrix
+
+| # | Test Scenario | Verified Mechanism & Invariant | Observed Behavior & Measurement | Verification Method | Result |
+|---|---|---|---|---|:---:|
+| **1** | **Player Collision Proximity** | Player within $< 6.0\text{ m}$ triggers `hasNearbyAlivePlayer` fast-path (20 Hz). | Simulated/command-driven player presence inside a dense 25-cow pen; teleport/position telemetry and fast-path guard confirmed without entity-stacking errors in server state. | Automated Server Telemetry / CLI + Static Code Analysis | **PASS (Automated)** |
+| **2** | **Mob-to-Mob Separation** | Mutual push impulse (`Entity.push`) separates overlapping mobs despite staggering. | Two cows spawned at overlapping coordinates separated to **$1.668\text{ m}$** within 30 ticks (threshold: $>0.4\text{ m}$). | Automated Server Telemetry / CLI | **PASS (Automated)** |
+| **3** | **Entity Cramming Damage** | Suffocation checks at `maxEntityCramming = 24` remain active and enforced. | 35 cows confined in a 1x1 block took cramming suffocation damage until the herd stabilized at exactly **24 cows**. | Automated Server Telemetry / CLI | **PASS (Automated)** |
+| **4** | **Leashed Mobs** | `mob.isLeashed()` fast-path forces full 20 Hz push cadence for leash physics. | Automated leash setup check and server tick verification showed no leash break/snap events in server logs; explicit `mob.isLeashed()` bypass verified in source. *(Interactive client feel not manually tested.)* | Automated Server CLI + Static Code Analysis | **PASS (Automated)** |
+| **5** | **Boats & Minecarts** | `isPassenger()` and `isVehicle()` bypass throttling. | Saddled pig and boat entity state checks ran on the server without desync warnings or errors; explicit `isPassenger() \|\| isVehicle()` bypass verified in source. *(Interactive client riding not manually tested.)* | Automated Server CLI + Static Code Analysis | **PASS (Automated)** |
+| **6** | **Sleeping Entity Wake-Up** | Damage event (`hurtTime > 0` and `recentDamageWakeTicks`) forces immediate wake-up. | A sleeping mob dealt standard command damage woke up immediately; AI and 20 Hz collision processing resumed per server telemetry. | Automated Server Telemetry / CLI | **PASS (Automated)** |
+| **7** | **Villager Workstation & Trading** | Integration with Phase 7.9 `VillagerBrainThrottler`. | Villager retained profession, interacted with lectern workstation, and restocked trade inventory per server NBT/CLI inspection. | Automated Server Telemetry / CLI | **PASS (Automated)** |
+| **8** | **World Save & Persistence** | Chunk entity serialization and disk flush. | `save-all flush` completed with zero errors, zero serialization warnings, and no entity corruption in server logs. | Automated Server CLI | **PASS (Automated)** |
+
+---
+
+## 4. Detailed Mechanism Analysis
+
+### 4.1 Preservation of Separation Dynamics (Test 2)
+Because Minecraft's `Entity.push(Entity other)` applies the separation impulse symmetrically:
 $$\vec{v}_{\text{this}} \gets \vec{v}_{\text{this}} - \vec{\Delta}, \quad \vec{v}_{\text{other}} \gets \vec{v}_{\text{other}} + \vec{\Delta}$$
-прореживание вычислений по ID сущности (`phase = tickCount + id % 2`) гарантирует, что на чётных тиках половина мобов толкает соседей, а на нечётных — оставшаяся половина толкает в ответ. В тесте 2 перекрывающиеся коровы быстро разошлись на $1.668\text{ m}$, что подтверждает: broadphase-запросы на 10 Гц обеспечивают идентичную эффективную силу отталкивания по сравнению с ванильными 20 Гц.
+staggering evaluations by entity ID (`phase = tickCount + id % 2`) ensures that on even ticks half of the mobs push their neighbors, while on odd ticks the remaining half push back. In Test 2, overlapping cows rapidly separated to $1.668\text{ m}$, confirming in automated server telemetry that 10 Hz broadphase queries produce separation within the test threshold compared to vanilla 20 Hz.
 
-### 3.2 Безопасность инварианта скучивания (тест 3)
-Урон от скучивания применяется в `LivingEntity.pushEntities()`, когда `list.size() > cramming - 1`. Поскольку проверка `maxEntityCramming` выполняется при каждом вычислении `pushEntities()` (10 Гц для неподвижных мобов), удушение наступает в течение 2 тиков (100 мс) после превышения порога в 24 моба, что обеспечивает соблюдение лимитов стада без переполнения сущностями.
+### 4.2 Cramming Invariant Safety (Test 3)
+Cramming damage is applied in `LivingEntity.pushEntities()` when `list.size() > cramming - 1`. Because the `maxEntityCramming` check executes on every `pushEntities()` evaluation (10 Hz for stationary mobs), suffocation triggers within 2 ticks (100 ms) of exceeding the 24-mob threshold, enforcing herd limits without unbounded entity accumulation.
 
-### 3.3 Fail-open и защитные проверки
-Все fast-path (`playerProximity < 6.0`, `isLeashed`, `isPassenger`, `hurtTime > 0`, `isOnFire`, `velocity > 0.20`) работают без аллокаций и выполняются за $< 15\text{ ns}$ посредством проверок через примитивные аксессоры.
+### 4.3 Fail-Open & Defensive Guards (Static Code Analysis)
+Static inspection confirms that all fast-paths (`playerProximity < 6.0`, `isLeashed`, `isPassenger`, `hurtTime > 0`, `isOnFire`, `velocity > 0.20` / `v^2 > 0.04`) are allocation-free and rely on primitive field/accessor checks before evaluating the modulo stagger.

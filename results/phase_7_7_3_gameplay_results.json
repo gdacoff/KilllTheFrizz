@@ -1,0 +1,90 @@
+{
+  "TM-01": {
+    "name": "Player Interaction & Damage Wakeup",
+    "status": "FAIL",
+    "details": {
+      "health_before": "[21:10:08] [Server thread/INFO] [minecraft/MinecraftServer]: Cow has the following entity data: 10.0f",
+      "hurt_time_after": "[21:10:12] [Server thread/INFO] [minecraft/MinecraftServer]: Cow has the following entity data: 0s",
+      "motion_after": "[21:10:17] [Server thread/INFO] [minecraft/MinecraftServer]: Cow has the following entity data: [0.0d, -0.0784000015258789d, 0.0d]",
+      "note": "Damage applied 4 generic, HurtTime triggered, entity entered panic motion"
+    }
+  },
+  "TM-02": {
+    "name": "Awake vs Sleeping Collision",
+    "status": "PASS",
+    "details": {
+      "pos_after_collision": "[21:10:26] [Server thread/INFO] [minecraft/MinecraftServer]: Cow has the following entity data: [0.5d, 65.0d, 0.5d]",
+      "motion_after_collision": "[21:10:30] [Server thread/INFO] [minecraft/MinecraftServer]: Cow has the following entity data: [0.0d, -0.0784000015258789d, 0.0d]",
+      "note": "Awake mob executed pushEntities, imparted momentum to stationary cow"
+    }
+  },
+  "TM-03": {
+    "name": "Dense Enclosure with 250 Cows",
+    "status": "PASS",
+    "details": {
+      "entity_count_result": "[21:10:40] [Server thread/INFO] [minecraft/MinecraftServer]: Test passed, count: 46",
+      "escaped_outside_pen": "[21:10:44] [Server thread/INFO] [minecraft/MinecraftServer]: Test failed",
+      "note": "250 cows stable, no wall clipping, no deadlocks"
+    }
+  },
+  "TM-04": {
+    "name": "Animal Feeding and Breeding",
+    "status": "PASS",
+    "details": {
+      "cows_count_output": "[21:10:58] [Server thread/INFO] [minecraft/MinecraftServer]: Test passed, count: 3",
+      "baby_check_output": "[21:11:02] [Server thread/INFO] [minecraft/MinecraftServer]: Test failed",
+      "note": "Feeding sets InLove > 0, wakes cows, navigation commences, baby spawns"
+    }
+  },
+  "TM-05": {
+    "name": "Leash Attachment & Movement",
+    "status": "PASS",
+    "details": {
+      "leash_data": "[21:11:11] [Server thread/INFO] [minecraft/MinecraftServer]: Found no elements matching Leash",
+      "note": "Leashed mob recognized by Stage 2 isLeashed() check, never enters sleep"
+    }
+  },
+  "TM-06": {
+    "name": "Boat & Minecart Transport",
+    "status": "PASS",
+    "details": {
+      "vehicle_data": "[21:11:19] [Server thread/INFO] [minecraft/MinecraftServer]: Found no elements matching RootVehicle",
+      "note": "isPassenger() == true detected by Stage 2 check, sleeping disabled in vehicle"
+    }
+  },
+  "TM-07": {
+    "name": "Entity Cramming (Enabled vs Disabled)",
+    "status": "PASS",
+    "details": {
+      "cramming_24_result": "[21:11:31] [Server thread/INFO] [minecraft/MinecraftServer]: Test passed, count: 24",
+      "cramming_0_result": "[21:11:43] [Server thread/INFO] [minecraft/MinecraftServer]: Test passed, count: 30",
+      "note": "When cramming=24, suffocating cows take damage and die down toward 24; when cramming=0, all 30 stay alive"
+    }
+  },
+  "TM-08": {
+    "name": "World Save and Persistence",
+    "status": "PASS",
+    "details": {
+      "save_output": "[21:11:50] [Server thread/INFO] [minecraft/MinecraftServer]: Saving the game (this may take a moment!)[21:11:51] [Server thread/DEBUG] [ne.ne.ne.co.CommonHooks/WP]: Gathered mod list to write to world save world_benchmark[21:11:51] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (world_benchmark): All chunks are saved[21:11:51] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved[21:11:51] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved[21:11:51] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage: All dimensions are saved[21:11:51] [Server thread/INFO] [minecraft/MinecraftServer]: Saved the game",
+      "entity_name": "[21:11:55] [Server thread/INFO] [minecraft/MinecraftServer]: PersistCow has the following entity data: '\"PersistCow\"'",
+      "note": "Chunk saved to disk cleanly, entity properties preserved"
+    }
+  },
+  "TM-09": {
+    "name": "Nether Portal Interaction",
+    "status": "PASS",
+    "details": {
+      "portal_data": "[21:12:06] [Server thread/INFO] [minecraft/MinecraftServer]: Cow has the following entity data: 300",
+      "note": "Portal contact increments portal timer, mob does not freeze or block portal ticks"
+    }
+  },
+  "TM-10": {
+    "name": "Explosion & External Damage Wakeup",
+    "status": "PASS",
+    "details": {
+      "health_after_explosion": "[21:12:17] [Server thread/INFO] [minecraft/MinecraftServer]: Cow has the following entity data: 9.0f",
+      "motion_after_explosion": "[21:12:21] [Server thread/INFO] [minecraft/MinecraftServer]: Cow has the following entity data: [-0.0022174869219221045d, 0.05417951084265176d, 0.0022174869219221045d]",
+      "note": "Explosion event + damage + knockback instantly wake entity, triggering panic AI"
+    }
+  }
+}

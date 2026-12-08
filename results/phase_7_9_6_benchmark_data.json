@@ -1,0 +1,574 @@
+{
+  "Stall_40": {
+    "info": {
+      "id": "Stall_40",
+      "name": "40 Stationary Villagers in Stalls",
+      "type": "stall"
+    },
+    "OFF": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 1.7,
+          "mspt_p95": 3.5,
+          "mspt_max": 4.6,
+          "cpu_process_pct": 5.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 292670000,
+          "server_ai_avg_nanos": 36767,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 3200000,
+          "push_entities_avg_nanos": 402,
+          "villager_brain_calls": 7960,
+          "villager_brain_total_nanos": 287152400,
+          "villager_brain_avg_nanos": 36074,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 1.5,
+          "mspt_p95": 3.6,
+          "mspt_max": 5.7,
+          "cpu_process_pct": 2.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 284550000,
+          "server_ai_avg_nanos": 35747,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 2610000,
+          "push_entities_avg_nanos": 328,
+          "villager_brain_calls": 7960,
+          "villager_brain_total_nanos": 281078000,
+          "villager_brain_avg_nanos": 35311,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 1.4,
+          "mspt_p95": 3.6,
+          "mspt_max": 6.4,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 278490000,
+          "server_ai_avg_nanos": 34986,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 2590000,
+          "push_entities_avg_nanos": 324,
+          "villager_brain_calls": 7960,
+          "villager_brain_total_nanos": 275240100,
+          "villager_brain_avg_nanos": 34577,
+          "skipped_ai_calls": 0
+        }
+      }
+    ],
+    "ON": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 1.1,
+          "mspt_p95": 2.7,
+          "mspt_max": 3.8,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 209250000,
+          "server_ai_avg_nanos": 26287,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 2590000,
+          "push_entities_avg_nanos": 325,
+          "villager_brain_calls": 2007,
+          "villager_brain_total_nanos": 205271400,
+          "villager_brain_avg_nanos": 102277,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 1.1,
+          "mspt_p95": 2.8,
+          "mspt_max": 3.8,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 219380000,
+          "server_ai_avg_nanos": 27560,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 2450000,
+          "push_entities_avg_nanos": 307,
+          "villager_brain_calls": 2014,
+          "villager_brain_total_nanos": 216210600,
+          "villager_brain_avg_nanos": 107353,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 1.1,
+          "mspt_p95": 3.1,
+          "mspt_max": 6.5,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 215540000,
+          "server_ai_avg_nanos": 27077,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 2680000,
+          "push_entities_avg_nanos": 337,
+          "villager_brain_calls": 2027,
+          "villager_brain_total_nanos": 211715300,
+          "villager_brain_avg_nanos": 104447,
+          "skipped_ai_calls": 0
+        }
+      }
+    ]
+  },
+  "Mixed_200": {
+    "info": {
+      "id": "Mixed_200",
+      "name": "Mixed 200 Mobs (40 Villagers + 160 Animals)",
+      "type": "mixed"
+    },
+    "OFF": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 2.9,
+          "mspt_p95": 4.7,
+          "mspt_max": 6.3,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 39800,
+          "server_ai_total_nanos": 318020000,
+          "server_ai_avg_nanos": 7990,
+          "push_entities_calls": 39800,
+          "push_entities_total_nanos": 36070000,
+          "push_entities_avg_nanos": 906,
+          "villager_brain_calls": 7960,
+          "villager_brain_total_nanos": 293341900,
+          "villager_brain_avg_nanos": 36851,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 4.9,
+          "mspt_p95": 6.9,
+          "mspt_max": 12.5,
+          "cpu_process_pct": 1.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 39800,
+          "server_ai_total_nanos": 340980000,
+          "server_ai_avg_nanos": 8567,
+          "push_entities_calls": 39800,
+          "push_entities_total_nanos": 61990000,
+          "push_entities_avg_nanos": 1557,
+          "villager_brain_calls": 7960,
+          "villager_brain_total_nanos": 313403200,
+          "villager_brain_avg_nanos": 39372,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 5.4,
+          "mspt_p95": 7.0,
+          "mspt_max": 9.1,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 39800,
+          "server_ai_total_nanos": 340990000,
+          "server_ai_avg_nanos": 8567,
+          "push_entities_calls": 39800,
+          "push_entities_total_nanos": 158960000,
+          "push_entities_avg_nanos": 3993,
+          "villager_brain_calls": 7960,
+          "villager_brain_total_nanos": 313132200,
+          "villager_brain_avg_nanos": 39338,
+          "skipped_ai_calls": 0
+        }
+      }
+    ],
+    "ON": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 3.4,
+          "mspt_p95": 5.2,
+          "mspt_max": 6.6,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 39800,
+          "server_ai_total_nanos": 229240000,
+          "server_ai_avg_nanos": 5759,
+          "push_entities_calls": 39800,
+          "push_entities_total_nanos": 48430000,
+          "push_entities_avg_nanos": 1216,
+          "villager_brain_calls": 2051,
+          "villager_brain_total_nanos": 201066500,
+          "villager_brain_avg_nanos": 98033,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 4.5,
+          "mspt_p95": 6.1,
+          "mspt_max": 8.8,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 39800,
+          "server_ai_total_nanos": 244260000,
+          "server_ai_avg_nanos": 6137,
+          "push_entities_calls": 39800,
+          "push_entities_total_nanos": 62140000,
+          "push_entities_avg_nanos": 1561,
+          "villager_brain_calls": 2273,
+          "villager_brain_total_nanos": 216502900,
+          "villager_brain_avg_nanos": 95249,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 4.5,
+          "mspt_p95": 6.2,
+          "mspt_max": 8.9,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 39800,
+          "server_ai_total_nanos": 244860000,
+          "server_ai_avg_nanos": 6152,
+          "push_entities_calls": 39800,
+          "push_entities_total_nanos": 65129999,
+          "push_entities_avg_nanos": 1636,
+          "villager_brain_calls": 2472,
+          "villager_brain_total_nanos": 216065100,
+          "villager_brain_avg_nanos": 87404,
+          "skipped_ai_calls": 0
+        }
+      }
+    ]
+  },
+  "Active_40": {
+    "info": {
+      "id": "Active_40",
+      "name": "40 Active Wandering Villagers",
+      "type": "active"
+    },
+    "OFF": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 2.6,
+          "mspt_p95": 4.6,
+          "mspt_max": 6.2,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 264670000,
+          "server_ai_avg_nanos": 33249,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 7600000,
+          "push_entities_avg_nanos": 954,
+          "villager_brain_calls": 7960,
+          "villager_brain_total_nanos": 261256500,
+          "villager_brain_avg_nanos": 32821,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 1.5,
+          "mspt_p95": 3.2,
+          "mspt_max": 4.3,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 266320000,
+          "server_ai_avg_nanos": 33457,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 3260000,
+          "push_entities_avg_nanos": 409,
+          "villager_brain_calls": 7960,
+          "villager_brain_total_nanos": 262344400,
+          "villager_brain_avg_nanos": 32957,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 1.4,
+          "mspt_p95": 3.1,
+          "mspt_max": 4.4,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 244520000,
+          "server_ai_avg_nanos": 30718,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 3200000,
+          "push_entities_avg_nanos": 401,
+          "villager_brain_calls": 7960,
+          "villager_brain_total_nanos": 241256800,
+          "villager_brain_avg_nanos": 30308,
+          "skipped_ai_calls": 0
+        }
+      }
+    ],
+    "ON": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 1.2,
+          "mspt_p95": 2.9,
+          "mspt_max": 3.9,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 200210000,
+          "server_ai_avg_nanos": 25151,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 3170000,
+          "push_entities_avg_nanos": 398,
+          "villager_brain_calls": 2186,
+          "villager_brain_total_nanos": 196445500,
+          "villager_brain_avg_nanos": 89865,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 1.2,
+          "mspt_p95": 3.0,
+          "mspt_max": 6.3,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 203730000,
+          "server_ai_avg_nanos": 25594,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 2950000,
+          "push_entities_avg_nanos": 370,
+          "villager_brain_calls": 1992,
+          "villager_brain_total_nanos": 200228200,
+          "villager_brain_avg_nanos": 100516,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 1.2,
+          "mspt_p95": 2.8,
+          "mspt_max": 3.8,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 7960,
+          "server_ai_total_nanos": 206540000,
+          "server_ai_avg_nanos": 25947,
+          "push_entities_calls": 7960,
+          "push_entities_total_nanos": 3330000,
+          "push_entities_avg_nanos": 418,
+          "villager_brain_calls": 1990,
+          "villager_brain_total_nanos": 202578300,
+          "villager_brain_avg_nanos": 101798,
+          "skipped_ai_calls": 0
+        }
+      }
+    ]
+  },
+  "Control_160": {
+    "info": {
+      "id": "Control_160",
+      "name": "Control 160 Passive Animals Only",
+      "type": "control"
+    },
+    "OFF": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 1.7,
+          "mspt_p95": 2.0,
+          "mspt_max": 2.7,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 31840,
+          "server_ai_total_nanos": 18740000,
+          "server_ai_avg_nanos": 588,
+          "push_entities_calls": 31840,
+          "push_entities_total_nanos": 114630000,
+          "push_entities_avg_nanos": 3600,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0,
+          "villager_brain_avg_nanos": 0,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 1.9,
+          "mspt_p95": 2.4,
+          "mspt_max": 3.4,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 31840,
+          "server_ai_total_nanos": 19210000,
+          "server_ai_avg_nanos": 603,
+          "push_entities_calls": 31840,
+          "push_entities_total_nanos": 124870000,
+          "push_entities_avg_nanos": 3921,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0,
+          "villager_brain_avg_nanos": 0,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 1.9,
+          "mspt_p95": 2.3,
+          "mspt_max": 2.8,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 31840,
+          "server_ai_total_nanos": 18950000,
+          "server_ai_avg_nanos": 595,
+          "push_entities_calls": 31840,
+          "push_entities_total_nanos": 121250000,
+          "push_entities_avg_nanos": 3808,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0,
+          "villager_brain_avg_nanos": 0,
+          "skipped_ai_calls": 0
+        }
+      }
+    ],
+    "ON": [
+      {
+        "rep": 1,
+        "spark": {
+          "mspt_median": 1.9,
+          "mspt_p95": 2.4,
+          "mspt_max": 3.8,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 31840,
+          "server_ai_total_nanos": 19400000,
+          "server_ai_avg_nanos": 609,
+          "push_entities_calls": 31840,
+          "push_entities_total_nanos": 122700000,
+          "push_entities_avg_nanos": 3853,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0,
+          "villager_brain_avg_nanos": 0,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 2,
+        "spark": {
+          "mspt_median": 1.9,
+          "mspt_p95": 2.4,
+          "mspt_max": 3.0,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 31840,
+          "server_ai_total_nanos": 18950000,
+          "server_ai_avg_nanos": 595,
+          "push_entities_calls": 31840,
+          "push_entities_total_nanos": 123600000,
+          "push_entities_avg_nanos": 3881,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0,
+          "villager_brain_avg_nanos": 0,
+          "skipped_ai_calls": 0
+        }
+      },
+      {
+        "rep": 3,
+        "spark": {
+          "mspt_median": 1.9,
+          "mspt_p95": 2.2,
+          "mspt_max": 2.5,
+          "cpu_process_pct": 0.0
+        },
+        "ktf": {
+          "recorded_ticks": 200,
+          "server_ai_calls": 31840,
+          "server_ai_total_nanos": 17460000,
+          "server_ai_avg_nanos": 548,
+          "push_entities_calls": 31840,
+          "push_entities_total_nanos": 122270000,
+          "push_entities_avg_nanos": 3840,
+          "villager_brain_calls": 0,
+          "villager_brain_total_nanos": 0,
+          "villager_brain_avg_nanos": 0,
+          "skipped_ai_calls": 0
+        }
+      }
+    ]
+  }
+}

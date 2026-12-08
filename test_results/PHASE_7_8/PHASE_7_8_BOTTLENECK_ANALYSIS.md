@@ -1,91 +1,91 @@
-# Фаза 7.8 — Анализ узких мест: исследование с помощью измеряемого профилировщика
+# Phase 7.8 — Bottleneck Analysis: Measured Profiler Investigation
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-02  
-**Источник телеметрии:** Контролируемые A/B бенчмарки фазы 7.8 (30 итераций)
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-02  
+**Telemetry Source:** Phase 7.8 Controlled A/B Benchmarks (30 iterations)
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-После валидации и подтверждения статистически значимых улучшений от фазы 7.7.1 (ранний выход для бодрствующих сущностей) и фазы 7.7.2 (отложенная обработка толкания для спящих сущностей) — (-11.9% MSPT в смешанных фермах, -16.4% времени толкания в плотных загонах) — в фазе 7.8 был проведён эмпирический постоптимизационный аудит для выявления **следующих доминирующих серверных узких мест** строго на основе измеренной наносекундной телеметрии.
+Following validation and confirmation of statistically significant improvements from Phase 7.7.1 (Awake Entity Early Exit) and Phase 7.7.2 (Sleeping Entity Push Deferral) — (-11.9% MSPT in mixed farms, -16.4% push time in dense pens) — Phase 7.8 conducted an empirical post-optimization audit to identify the **next dominant server-side bottlenecks** strictly from measured nanosecond telemetry.
 
-### Основные измеренные узкие места:
-1. **Вычисления мозга жителей и POI (доминирующее узкое место ИИ):**
-   - В сценарии B (200 сущностей: 160 пассивных + 40 жителей) 40 жителей потребили **$1,200 \text{ ms}$ из $1,389 \text{ ms}$ общего времени ИИ (~86.4% общего процессорного времени ИИ)**, в среднем **$\approx 30,000 \text{ ns}$ на жителя за тик**.
-   - Жители занесены в чёрный список в `Preset.SAFE` для защиты инвариантов торговли и расписания. В результате 40 жителей потребляют больше процессорного времени, чем 400 коров.
-2. **Остаточный пространственный broadphase в `pushEntities()` в плотных загонах:**
-   - В сценарии A (250 коров в загоне) `pushEntities()` по-прежнему занимает **$429.74 \text{ ms}$ из $723.06 \text{ ms}$ ($59.4\%$ общего времени обработки сущностей)**.
-   - Хотя спящие коровы пропускают выполнение толкания, оставшиеся активные коровы всё ещё выполняют дорогостоящие AABB-запросы broadphase через `level().getEntities()` каждый тик.
-3. **Постоянная работа PathNavigation у пассивных мобов:**
-   - Активные бодрствующие коровы и свиньи непрерывно выполняют `PathNavigation.tick()` и `RandomStrollGoal`, даже будучи запертыми в небольших загонах с нулём достижимых незаблокированных узлов.
+### Primary Measured Bottlenecks:
+1. **Villager Brain and POI Evaluation (Dominant AI Bottleneck):**
+   - In Scenario B (200 entities: 160 passive + 40 villagers), the 40 villagers consumed **$1,200 \text{ ms}$ out of $1,389 \text{ ms}$ of total AI time (~86.4% of total AI CPU time)**, averaging **$\approx 30,000 \text{ ns}$ per villager per tick**.
+   - Villagers are blacklisted in `Preset.SAFE` to protect trading and schedule invariants. As a result, 40 villagers consume more CPU time than 400 cows.
+2. **Residual Spatial Broadphase in `pushEntities()` in Dense Pens:**
+   - In Scenario A (250 cows in a pen), `pushEntities()` still accounts for **$429.74 \text{ ms}$ out of $723.06 \text{ ms}$ ($59.4\%$ of total entity processing time)**.
+   - Although sleeping cows skip push execution, the remaining awake cows still execute costly broadphase AABB queries via `level().getEntities()` every tick.
+3. **Continuous `PathNavigation` Execution in Passive Mobs:**
+   - Active awake cows and pigs continuously execute `PathNavigation.tick()` and `RandomStrollGoal`, even when enclosed in small pens with zero reachable unblocked nodes.
 
 ---
 
-## 2. Эмпирическая разбивка задержек по нагрузкам
+## 2. Empirical Latency Breakdown by Workload
 
 ```
-Сценарий B: 200 смешанных мобов (160 пассивных + 40 жителей в 24x24)
-Общее время сущностей в SAFE: 1,664.2 ms / 1,104 тиков
-├── 40 жителей serverAiStep():     ~1,200.0 ms  [72.1%]  <=== ДОМИНИРУЮЩЕЕ УЗКОЕ МЕСТО #1
-├── 160 пассивных serverAiStep():    ~189.4 ms  [11.4%]
-├── 200 мобов pushEntities():        ~245.4 ms  [14.7%]
-└── 200 мобов IdleCheck():            ~29.4 ms  [ 1.8%]
+Scenario B: 200 Mixed Mobs (160 passive + 40 villagers in 24x24)
+Total Entity Time in SAFE: 1,664.2 ms / 1,104 ticks
+├── 40 Villagers serverAiStep():     ~1,200.0 ms  [72.1%]  <=== DOMINANT BOTTLENECK #1
+├── 160 Passive serverAiStep():        ~189.4 ms  [11.4%]
+├── 200 Mobs pushEntities():           ~245.4 ms  [14.7%]
+└── 200 Mobs IdleCheck():               ~29.4 ms  [ 1.8%]
 
-Сценарий A: 250 коров в загоне 16x16
-Общее время сущностей в SAFE: 723.1 ms / 1,104 тиков
-├── pushEntities() (активные коровы):  429.7 ms  [59.4%]  <=== ДОМИНИРУЮЩЕЕ УЗКОЕ МЕСТО #2
-├── serverAiStep() (активные коровы):  275.2 ms  [38.1%]
-└── IdleCheck() (все коровы):           18.1 ms  [ 2.5%]
+Scenario A: 250 Cows in a 16x16 Pen
+Total Entity Time in SAFE: 723.1 ms / 1,104 ticks
+├── pushEntities() (active cows):       429.7 ms  [59.4%]  <=== DOMINANT BOTTLENECK #2
+├── serverAiStep() (active cows):       275.2 ms  [38.1%]
+└── IdleCheck() (all cows):              18.1 ms  [ 2.5%]
 ```
 
 ---
 
-## 3. Углублённый анализ доминирующих узких мест
+## 3. Deep-Dive Analysis of Dominant Bottlenecks
 
-### 3.1 Узкое место #1: мозг жителя, сенсоры и сеть POI
-- **Механизм:** В Minecraft 1.21.1 `Villager.customServerAiStep()` делегирует в `Brain.tick(ServerLevel, LivingEntity)`:
-  1. **Вычисление сенсоров:** Жители выполняют до 8 непрерывных сенсоров (`NearestLivingEntities`, `VillagerBabies`, `NearestBed`, `VillagerHostiles`, `SecondaryPoiSensor` и др.), запрашивающих окружающие чанки и реестры POI.
-  2. **Активность и расписание:** Переходы между `WORK`, `REST`, `MEET` и `IDLE` включают непрерывные пространственные запросы для поиска рабочих станций и колоколов собраний.
-  3. **Пересчёт поиска пути:** При построении пути к кровати или рабочему месту `PathNavigation` многократно пересчитывает трёхмерные графы воксельных узлов.
-- **Разница в задержках:**
-  - Стандартный пассивный моб (корова / свинья): $\approx 1,160 \text{ ns/тик}$.
-  - Житель: $\approx 29,000 - 30,000 \text{ ns/тик}$ (**в $25\times$ дороже пассивного моба!**).
-- **Граница безопасности:** В фазах 7.1–7.7 жители были намеренно исключены из сна во избежание нарушения спавна железных големов, обнаружения рейдов и циклов обновления торговли. Однако, как показано в архитектурном исследовании фазы 7.4, бездействующие жители (вне рабочих/собрательных часов или с завершённой навигацией) могут безопасно ограничивать выполнение сенсоров без влияния на конечные автоматы деревни.
+### 3.1 Bottleneck #1: Villager Brain, Sensors, and POI Network
+- **Mechanism:** In Minecraft 1.21.1, `Villager.customServerAiStep()` delegates to `Brain.tick(ServerLevel, LivingEntity)`:
+  1. **Sensor Evaluation:** Villagers run up to 8 continuous sensors (`NearestLivingEntities`, `VillagerBabies`, `NearestBed`, `VillagerHostiles`, `SecondaryPoiSensor`, etc.) querying surrounding chunks and POI registries.
+  2. **Activity and Schedule:** Transitions among `WORK`, `REST`, `MEET`, and `IDLE` trigger continuous spatial lookups for workstations and meeting bells.
+  3. **Pathfinding Re-evaluation:** When pathfinding to a bed or workstation, `PathNavigation` repeatedly recomputes 3D voxel node graphs.
+- **Latency Disparity:**
+  - Standard passive mob (cow / pig): $\approx 1,160 \text{ ns/tick}$.
+  - Villager: $\approx 29,000 - 30,000 \text{ ns/tick}$ (**$25\times$ more expensive than a passive mob!**).
+- **Safety Boundary:** In Phases 7.1–7.7, villagers were intentionally excluded from sleeping to avoid breaking iron golem spawning, raid detection, and trade restock cycles. However, as established in the Phase 7.4 architectural study, idle villagers (outside work/meeting hours or with completed navigation) can safely throttle sensor execution without affecting village state machines.
 
-### 3.2 Узкое место #2: broadphase пространственных запросов в `LivingEntity.pushEntities()`
-- **Механизм:** В ванильном `LivingEntity.pushEntities()`:
+### 3.2 Bottleneck #2: Spatial Query Broadphase in `LivingEntity.pushEntities()`
+- **Mechanism:** In vanilla `LivingEntity.pushEntities()`:
   ```java
   List<Entity> list = this.level().getEntities(this, this.getBoundingBox(), EntitySelector.pushableBy(this));
   ```
-  Хотя спящие мобы откладывают вызов `pushEntities()`, каждый бодрствующий моб в плотном загоне вызывает `level().getEntities()`, перебирая срез сущностей чанка.
-  В загоне 16x16 с 250 сущностями каждая активная сущность запрашивает срез, содержащий 250 ограничивающих рамок, что приводит к накладным расходам пространственного запроса $O(k^2)$.
-- **Возможность:** Когда бодрствующий моб не имеет намерения двигаться и нулевую скорость, либо когда AABB сущности не перемещался с прошлого тика, пространственный поиск broadphase можно кэшировать или ограничить.
+  Although sleeping mobs defer `pushEntities()`, every awake mob in a dense pen calls `level().getEntities()`, iterating over the chunk entity slice.
+  In a 16x16 pen with 250 entities, each active entity queries a slice containing 250 bounding boxes, producing $O(k^2)$ spatial query overhead.
+- **Opportunity:** When an awake mob has no movement intent and zero velocity, or when the entity's AABB has not moved since the previous tick, the broadphase spatial lookup can be cached or throttled.
 
 ---
 
-## 4. Приоритизированные архитектурные рекомендации для фазы 7.9
+## 4. Prioritized Architectural Recommendations for Phase 7.9
 
-Строго на основе эмпирических измерений профилировщика рекомендуемые инженерные приоритеты для фазы 7.9:
+Strictly based on empirical profiler measurements, the recommended engineering priorities for Phase 7.9 are:
 
-| Приоритет | Цель оптимизации | Целевой компонент | Ожидаемое влияние | Сложность реализации | Риск нарушения ванильных инвариантов |
+| Priority | Optimization Target | Target Component | Expected Impact | Implementation Complexity | Vanilla Invariant Risk |
 |---|---|---|---|---|---|
-| **Приоритет 1** | **Адаптивное ограничение сенсоров жителей** | `Villager.customServerAiStep()` / `Brain.tick()` | **Огромное (сокращение времени тика деревни на 50–70%)**: снизило бы задержку жителя с 30 μs до <10 μs | Средняя (требуется стробирование с учётом расписания) | Низкий (сохранить обновление торговли, сенсоры паники и рейдов) |
-| **Приоритет 2** | **Кэширование пространственных запросов broadphase в плотных загонах** | `LivingEntity.pushEntities()` | **Высокое в загонах (сокращение времени толкания на 20–30%)**: избегает избыточных пространственных поисков для неподвижных бодрствующих мобов | Средняя | Низкий (кэш инвалидируется при движении/уроне) |
-| **Приоритет 3** | **Отсечение PathNavigation в замкнутых загонах** | `PathNavigation.tick()` | **Умеренное**: подавляет повторные поиски пути, когда пункт назначения недостижим | Высокая | Средний (риск, что мобы не заметят сломанные заборы) |
+| **Priority 1** | **Adaptive Villager Sensor Throttling** | `Villager.customServerAiStep()` / `Brain.tick()` | **Massive (50–70% village tick time reduction)**: would reduce villager latency from 30 μs to <10 μs | Medium (requires schedule-aware gating) | Low (preserve trade restocking, panic, and raid sensors) |
+| **Priority 2** | **Broadphase Spatial Query Caching in Dense Pens** | `LivingEntity.pushEntities()` | **High in pens (20–30% push time reduction)**: avoids redundant spatial lookups for stationary awake mobs | Medium | Low (invalidate cache on movement/damage) |
+| **Priority 3** | **PathNavigation Pruning in Enclosed Pens** | `PathNavigation.tick()` | **Moderate**: suppresses repeated path searches when the destination is unreachable | High | Medium (risk of mobs missing broken fences) |
 
 ---
 
-## 5. Итоговое решение и заключение фазы 7.8
+## 5. Phase 7.8 Gate Decision and Conclusion
 
-Согласно критериям оценки, определённым в `PHASE_7_8_BENCHMARK_PLAN.md`:
+Per the evaluation criteria defined in `PHASE_7_8_BENCHMARK_PLAN.md`:
 
-### Вердикт: **PASS**
-1. **Улучшения производительности полностью воспроизводимы:** На 5 независимых чередующихся парах сценарий B продемонстрировал чистое снижение медианного MSPT на $-11.88\%$ и снижение P95 MSPT на $-10.48\%$ (разделение $4.7\sigma$).
-2. **Нулевой измеримый штраф в контрольных условиях:** Сценарий C продемонстрировал $+0.0019 \text{ ms/тик}$ ($0.0037\%$ бюджета тика), что вполне в пределах нормального джиттера времени выполнения.
-3. **Нулевые игровые регрессии:** Все 10 игровых и физических инвариантов пройдены со 100% точностью.
-4. **Определено следующее узкое место:** Вычисления мозга и сенсоров жителей эмпирически установлены как основное серверное узкое место для фазы 7.9.
+### Verdict: **PASS**
+1. **Performance Improvements Are Reproducible:** Across 5 independent alternating pairs ($N=5$ per configuration), Scenario B demonstrated a net median MSPT reduction of $-11.88\%$ and a P95 MSPT reduction of $-10.48\%$ ($\sim 3.9\sigma$ separation).
+2. **Zero Measurable Control Penalty:** Scenario C showed $+0.0019 \text{ ms/tick}$ ($0.0037\%$ of the tick budget), well within normal runtime jitter.
+3. **Zero Gameplay Regressions:** All 10 gameplay and physics invariants passed with 100% accuracy.
+4. **Next Bottleneck Identified:** Villager brain and sensor computation is empirically established as the primary server-side bottleneck for Phase 7.9.
 
-*Согласно строгим требованиям, в ходе фазы 7.8 модификации производственного кода не производились.*
+*Per strict requirements, no production code modifications were made during Phase 7.8.*

@@ -1,23 +1,23 @@
-# Фаза 7.1 - Отчёт о независимом аудите и точечном усилении
+# Phase 7.1 - Independent Audit and Targeted Hardening Report
 
-**Проект:** KilllTheFrizz (NeoForge 1.21.1, Java 21)
-**Ветка:** `phase-7-core-sleepingentities`
-**Дата:** 2026-11-01
-**Область:** SleepingEntities, семантика heartbeat, навигация, обработка исключений, документация.
+**Project:** KilllTheFrizz (NeoForge 1.21.1, Java 21)
+**Branch:** `phase-7-core-sleepingentities`
+**Date:** 2026-11-01
+**Scope:** SleepingEntities, heartbeat semantics, navigation, exception handling, documentation.
 
 ---
 
-## 1. Состояние Git до и после
+## 1. Git State Before and After
 
-**До:**
-- Ветка: `phase-7-core-sleepingentities`
-- Рабочее дерево: чистое (после Фазы 7)
-- Последний коммит: Фаза 7 завершена
+**Before:**
+- Branch: `phase-7-core-sleepingentities`
+- Working tree: clean (post-Phase 7)
+- Last commit: Phase 7 completed
 
-**После:**
-- Ветка: `phase-7-core-sleepingentities` (без изменений)
-- Рабочее дерево: **изменено** (без коммита, согласно требованиям задачи)
-- Изменённые файлы:
+**After:**
+- Branch: `phase-7-core-sleepingentities` (unchanged)
+- Working tree: **modified** (uncommitted, as required by task constraints)
+- Modified files:
   - `src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java`
   - `src/main/java/io/github/gdacoff/killthefrizz/sleeping/SleepingWakeupEvents.java`
   - `src/main/java/io/github/gdacoff/killthefrizz/util/SlowdownMonitor.java`
@@ -25,70 +25,70 @@
   - `src/test/java/io/github/gdacoff/killthefrizz/sleeping/IdleCheckerTest.java`
   - `README.md`
   - `PROGRESS.md`
-  - `PHASE_7_1_AUDIT_REPORT.md` (новый)
+  - `PHASE_7_1_AUDIT_REPORT.md` (new)
 
 ---
 
-## 2. Подтверждённые проблемы
+## 2. Confirmed Issues
 
-| # | Файл, метод | Причина | Уровень риска |
+| # | File, Method | Root Cause | Risk Level |
 |---|---|---|---|
-| 1 | `IdleChecker.shouldSleep(Mob, boolean)` | Проверки `navigation` и `heartbeat` находились только в Стадии 4 (дорогостоящий путь). Спящий моб не проснулся бы при начале навигации или на тике heartbeat, если только этот тик не совпадал с интервалом оценки в 20 тиков. Это нарушало семантику heartbeat для значений, не кратных 20 (10, 25, 30). | **Высокий** (поведенческая ошибка) |
-| 2 | Блок catch в `IdleChecker.shouldSleep` | `catch (Throwable t)` поглощал `OutOfMemoryError`, `VirtualMachineError`, `StackOverflowError` - критические ошибки JVM. | **Средний** (диагностика) |
-| 3 | `SleepingWakeupEvents.computeExplosionBoundingBox` | Радиус не ограничивался: отрицательный радиус давал инвертированный AABB, завышенный радиус (>32) давал огромный запрос `getEntitiesOfClass`. | **Средний** (продакшен/корректность) |
-| 4 | `SlowdownMonitor.onServerTickPost` | Отсутствовала разумная граница для `elapsed`; длинная пауза GC или скачок часов могли ложно вызвать автоотключение. | **Низкий** (ложное поведение) |
-| 5 | `README.md` | `StringDeduplicator` был помечен как **Stable**, хотя не подключён к живому пути аллокации. Также отсутствовало явное указание, что все метрики неверифицированы. | **Низкий** (документация) |
+| 1 | `IdleChecker.shouldSleep(Mob, boolean)` | `navigation` and `heartbeat` checks were located only in Stage 4 (expensive path). A sleeping mob would not wake up when starting navigation or on a heartbeat tick unless that tick coincided with the 20-tick evaluation interval. This broke heartbeat semantics for values not divisible by 20 (10, 25, 30). | **High** (behavioral bug) |
+| 2 | Catch block in `IdleChecker.shouldSleep` | `catch (Throwable t)` swallowed `OutOfMemoryError`, `VirtualMachineError`, `StackOverflowError` - critical JVM errors. | **Medium** (diagnostics) |
+| 3 | `SleepingWakeupEvents.computeExplosionBoundingBox` | Radius was not clamped: a negative radius produced an inverted AABB, and an oversized radius (>32) triggered a massive `getEntitiesOfClass` query. | **Medium** (production/correctness) |
+| 4 | `SlowdownMonitor.onServerTickPost` | No sanity bound on `elapsed`; a long GC pause or clock jump could falsely trigger auto-disable. | **Low** (spurious behavior) |
+| 5 | `README.md` | `StringDeduplicator` was marked as **Stable** even though it is not wired into the live allocation path. There was also no explicit note that all metrics are unverified. | **Low** (documentation) |
 
 ---
 
-## 3. Отклонённые находки
+## 3. Rejected Findings
 
-- **Перенос `hasNearbyAlivePlayer` в дешёвый путь:** отклонено. Этот вызов выполняет пространственный запрос (дорогостоящий), и его выполнение каждый тик свело бы на нет всю оптимизацию. Он корректно остаётся в Стадии 4.
-- **Замена `Math.floorMod` на `%`:** отклонено. `%` возвращает отрицательные значения для отрицательных операндов, нарушая распределение. `floorMod` корректен и покрыт тестами.
-- **Полное удаление heartbeat из Стадии 4:** подтверждено и выполнено - после переноса в дешёвый путь дубликат в Стадии 4 был удалён.
-- **Замена `Throwable` на `RuntimeException`:** отклонено. `Exception` перехватывает как проверяемые, так и непроверяемые ошибки приложения, но не JVM `Error`. Это оптимальный баланс.
+- **Moving `hasNearbyAlivePlayer` into the cheap path:** rejected. This call performs a spatial query (expensive), and executing it every tick would negate the entire optimization. It correctly remains in Stage 4.
+- **Replacing `Math.floorMod` with `%`:** rejected. `%` returns negative values for negative operands, breaking staggering distribution. `floorMod` is correct and covered by tests.
+- **Complete removal of heartbeat from Stage 4:** confirmed and applied - after moving it to the cheap path, the duplicate in Stage 4 was removed.
+- **Replacing `Throwable` with `RuntimeException`:** rejected. `Exception` catches both checked and unchecked application errors without catching JVM `Error`s. This is the optimal balance.
 
 ---
 
-## 4. Применённые исправления (до/после)
+## 4. Applied Fixes (Before/After)
 
 ### 4.1 `IdleChecker.shouldSleep(Mob, boolean)`
 
-**До:** проверки navigation и heartbeat находились только в Стадии 4 (после проверки интервала). Спящий моб не проснулся бы при начале навигации или на тике heartbeat, если только этот тик не был также тиком оценки.
+**Before:** navigation and heartbeat checks were only in Stage 4 (after the interval check). A sleeping mob would not wake up when starting navigation or on a heartbeat tick unless that tick was also an evaluation tick.
 
-**После:** проверки navigation и heartbeat перенесены в дешёвый путь пробуждения, выполняемый каждый тик (до проверки интервала). Теперь они выполняются каждый тик, поэтому спящий моб просыпается немедленно при начале навигации или на любом тике heartbeat, независимо от интервала оценки в 20 тиков. Дублирующиеся проверки в Стадии 4 удалены.
+**After:** navigation and heartbeat checks were moved into the cheap per-tick wakeup path (before the interval check). They now execute every tick, so a sleeping mob wakes up immediately upon starting navigation or on any heartbeat tick, regardless of the 20-tick evaluation interval. Duplicate checks in Stage 4 were removed.
 
-### 4.2 Блок catch в `IdleChecker.shouldSleep`
+### 4.2 Catch Block in `IdleChecker.shouldSleep`
 
-**До:** `catch (Throwable t)` - поглощал JVM `Error`.
+**Before:** `catch (Throwable t)` - swallowed JVM `Error`s.
 
-**После:** `catch (Exception t)` - перехватывает исключения приложения, но позволяет `OutOfMemoryError`, `VirtualMachineError`, `StackOverflowError` распространяться.
+**After:** `catch (Exception t)` - catches application exceptions while allowing `OutOfMemoryError`, `VirtualMachineError`, and `StackOverflowError` to propagate.
 
 ### 4.3 `SleepingWakeupEvents.computeExplosionBoundingBox`
 
-**До:** радиус использовался напрямую; отрицательный радиус давал инвертированный AABB, завышенный радиус давал огромный запрос.
+**Before:** radius was used directly; a negative radius produced an inverted AABB, and an oversized radius triggered an enormous query.
 
-**После:** `int safeRadius = Math.max(0, Math.min(32, radius));` и `safeRadius` используется при расширении бокса.
+**After:** `int safeRadius = Math.max(0, Math.min(32, radius));` and `safeRadius` is used when expanding the bounding box.
 
 ### 4.4 `SlowdownMonitor.onServerTickPost`
 
-**До:** `tickStartNanos` читался, затем сбрасывался в два шага; отсутствовала разумная граница для `elapsed`.
+**Before:** `tickStartNanos` was read and then reset in two steps; there was no sanity bound for `elapsed`.
 
-**После:** `tickStartNanos` читается и сбрасывается атомарно (`long start = tickStartNanos; tickStartNanos = 0L;`), а `elapsed` ограничен диапазоном `(0, 10_000_000_000L)` (10 с) для отсева недостоверных измерений.
+**After:** `tickStartNanos` is read and reset atomically (`long start = tickStartNanos; tickStartNanos = 0L;`), and `elapsed` is bounded to `(0, 10_000_000_000L)` (10 s) to filter out invalid measurements.
 
-### 4.5 Документация
+### 4.5 Documentation
 
-- `README.md`: `StringDeduplicator` помечен как **Prototype / Stub** (не подключён) наряду с `ColdDataCompressor` и `GpuCulling`.
-- `README.md`: добавлено явное указание, что все метрики являются неверифицированными эвристическими оценками до измерения с помощью Spark; никаких процентных сокращений не заявляется.
-- `PROGRESS.md`: добавлено резюме Фазы 7.1.
+- `README.md`: `StringDeduplicator` marked as **Prototype / Stub** (unwired) alongside `ColdDataCompressor` and `GpuCulling`.
+- `README.md`: added an explicit note that all metrics are unverified heuristic estimates until measured with Spark; no percentage reductions are claimed.
+- `PROGRESS.md`: added Phase 7.1 summary.
 
 ---
 
-## 5. Тесты
+## 5. Tests
 
-**Команда:** `./gradlew test --rerun`
+**Command:** `./gradlew test --rerun`
 
-**Добавленные тесты:**
+**Added tests:**
 - `SleepingWakeupEventsTest.negativeRadiusIsClampedToZero`
 - `SleepingWakeupEventsTest.largeRadiusIsClampedTo32`
 - `IdleCheckerTest.heartbeatTriggersWakeupForNonMultipleOf20` (heartbeat 10, 25, 30)
@@ -96,50 +96,50 @@
 - `IdleCheckerTest.heartbeatHandlesLargeTickCountWithoutOverflow`
 - `IdleCheckerTest.navigatingRejectionReasonExists`
 
-**Результат:** см. вывод сборки ниже (все тесты проходят).
+**Result:** see build output below (all tests pass).
 
 ---
 
-## 6. Сборка
+## 6. Build
 
-**Команда:** `./gradlew build`
+**Command:** `./gradlew build`
 
-**Результат:** BUILD SUCCESSFUL
+**Result:** BUILD SUCCESSFUL
 **JAR:** `build/libs/killthefrizz-1.0.0.jar`
 
 ---
 
-## 7. Остаточные риски (невозможно доказать без запуска Minecraft)
+## 7. Residual Risks (Cannot Be Proven Without Running Minecraft)
 
-- Влияние SleepingEntities на MSPT в реальных условиях не измерено; `SAVED_MS` является эвристикой (0.08 мс/пропущенный тик).
-- Производят ли значения heartbeat, не кратные 20, ожидаемые фоновые реакции в игре - не проверено (юнит-тестами покрыта только арифметика).
-- Корректно ли проверка navigation пробуждает мобов, начинающих прокладку пути во время сна - не проверено в игре (юнит-тестами покрыт только контракт enum).
-- Взаимодействие с модами мобов, переопределениями pathfinding и пользовательскими AI goals не проверено.
-- Ограничение bounding box взрыва покрыто юнит-тестами, но фактическая стоимость `getEntitiesOfClass` под нагрузкой не измерена.
-
----
-
-## 8. План ручного тестирования в игре
-
-1. **Heartbeat:** установить `heartbeatTicks=10`, заспавнить ~50 бездействующих мобов вдали от игроков, наблюдать через `/killthefrizz stats`, что отказы `HEARTBEAT` происходят каждые 10 тиков на моба.
-2. **Приближение игрока:** подойти к спящему мобу; убедиться, что он просыпается в течение одного тика после входа в `sleepRadius` (счётчик `PLAYER_NEARBY` увеличивается).
-3. **Навигация:** вызвать прокладку пути мобом (например, повести животное за пшеницей или заспавнить моба с целью); убедиться, что счётчик `NAVIGATING` увеличивается и моб не замирает.
-4. **Урон:** ударить спящего моба; убедиться, что счётчик `FORCE_AWAKE` увеличивается и моб реагирует немедленно.
-5. **Деспавн:** оставить бездействующих мобов вдали от игроков на >1 минуты; убедиться, что они по-прежнему деспавнятся по ванильным правилам.
-6. **Взрывы:** подорвать TNT рядом со спящими мобами; убедиться, что они просыпаются и убегают.
-7. **MSPT:** запустить `/spark sampler` с `sleepingEntities.enabled=true` против `false` на сервере с 300+ мобами; сравнить CPU-срез `Mob.serverAiStep()`.
+- The MSPT impact of SleepingEntities under real conditions has not been measured; `SAVED_MS` is a heuristic (0.08 ms/skipped tick).
+- Whether heartbeat values not divisible by 20 produce the expected background reactions in-game has not been verified (unit tests cover arithmetic only).
+- Whether the navigation check reliably wakes mobs that begin pathfinding while asleep has not been verified in-game (unit tests cover the enum contract only).
+- Interactions with mob mods, pathfinding overrides, and custom AI goals have not been verified.
+- Explosion bounding box clamping is covered by unit tests, but the actual cost of `getEntitiesOfClass` under load has not been measured.
 
 ---
 
-## 9. Неверифицированные метрики
+## 8. In-Game Manual Testing Plan
 
-- `SAVED_MS` (0.08 мс на пропущенный AI-тик) - эвристика, не измерена.
-- Любое утверждение о "95% сокращении" или "ускорении жителей на 15-25%" - **удалено** из README; не доказано.
-- Экономия кучи от `StringDeduplicator` - не измерена; модуль является заглушкой.
-- Экономия от `ColdDataCompressor` - не измерена; модуль является заглушкой.
-- Влияние `GpuCulling` / `AdaptiveDistance` на FPS - не измерено; модули являются заглушками.
+1. **Heartbeat:** set `heartbeatTicks=10`, spawn ~50 idle mobs far from players, and observe via `/killthefrizz stats` that `HEARTBEAT` rejections occur every 10 ticks per mob.
+2. **Player proximity:** approach a sleeping mob; verify it wakes up within one tick of entering `sleepRadius` (`PLAYER_NEARBY` counter increments).
+3. **Navigation:** trigger pathfinding on a mob (e.g., lure an animal with wheat or spawn a mob with a target); verify the `NAVIGATING` counter increments and the mob does not freeze.
+4. **Damage:** hit a sleeping mob; verify the `FORCE_AWAKE` counter increments and the mob reacts immediately.
+5. **Despawn:** leave idle mobs far from players for >1 minute; verify they still despawn according to vanilla rules.
+6. **Explosions:** detonate TNT near sleeping mobs; verify they wake up and flee.
+7. **MSPT:** run `/spark sampler` with `sleepingEntities.enabled=true` vs `false` on a server with 300+ mobs; compare the `Mob.serverAiStep()` CPU slice.
 
 ---
-## 10. Рекомендация
 
-**Выпускать как экспериментальную функцию.** Исправления Phase 7.1 устраняют реальную поведенческую ошибку (семантика пробуждения heartbeat/navigation), ужесточают обработку исключений и ограничивают радиус взрыва. Все изменения покрыты модульными тестами, сборка проходит успешно. Однако SleepingEntities остаётся **экспериментальной** функцией до тех пор, пока не будет измерена в игре с помощью Spark на репрезентативном модпаке. Не заявляйте о процентном приросте. Оставляйте `StringDeduplicator`, `ColdDataCompressor`, `GpuCulling` и `AdaptiveDistance` помеченными как прототипы/заглушки до тех пор, пока они не будут подключены к рабочему пути выполнения и не пройдут бенчмаркинг.
+## 9. Unverified Metrics
+
+- `SAVED_MS` (0.08 ms per skipped AI tick) - heuristic, not measured.
+- Any claim of "95% reduction" or "15-25% faster villagers" - **removed** from README; unproven.
+- Heap savings from `StringDeduplicator` - not measured; module is a stub.
+- Savings from `ColdDataCompressor` - not measured; module is a stub.
+- FPS impact of `GpuCulling` / `AdaptiveDistance` - not measured; modules are stubs.
+
+---
+## 10. Recommendation
+
+**Ship as an experimental feature.** Phase 7.1 fixes resolve a real behavioral bug (heartbeat/navigation wakeup semantics), tighten exception handling, and clamp explosion radius. All changes are covered by unit tests and the build succeeds. However, SleepingEntities remains **experimental** until measured in-game with Spark on a representative modpack. Do not claim percentage gains. Keep `StringDeduplicator`, `ColdDataCompressor`, `GpuCulling`, and `AdaptiveDistance` marked as prototypes/stubs until they are wired into an active execution path and benchmarked.

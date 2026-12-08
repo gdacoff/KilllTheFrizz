@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Minecraft-1.21.1-5E8A5E?style=for-the-badge&logo=minecraft&logoColor=white" alt="Minecraft 1.21.1" />
   <img src="https://img.shields.io/badge/NeoForge-21.1.265-191919?style=for-the-badge&logo=forge&logoColor=white" alt="NeoForge 21.1.265" />
   <img src="https://img.shields.io/badge/Java-21_LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 21" />
-  <img src="https://img.shields.io/badge/JUnit_5-144_Passing-25A162?style=for-the-badge&logo=junit5&logoColor=white" alt="144 Passing Tests" />
+  <img src="https://img.shields.io/badge/JUnit_5-147_Passing-25A162?style=for-the-badge&logo=junit5&logoColor=white" alt="147 Passing Tests" />
   <br><br>
   <img src="https://img.shields.io/badge/Status-Completed-success?style=for-the-badge" alt="Status Completed" />
   <img src="https://img.shields.io/badge/Evaluator_Allocations-0_Heap_Objects-blue?style=for-the-badge" alt="Zero Evaluator Heap Allocations" />
@@ -19,7 +19,7 @@
 
 ## 📝 About the Project
 
-**KilllTheFrizz** is a specialized server-side Minecraft performance optimization mod focused on reducing redundant entity simulation overhead while preserving core survival gameplay contracts within bounded, audited temporal tolerances.
+**KilllTheFrizz** is a Minecraft performance optimization mod whose active default subsystems (`SleepingEntities`, `VillagerBrainThrottler`, `CollisionThrottler`) are **server-side**, focused on reducing redundant entity simulation overhead while preserving core survival gameplay contracts within bounded, audited temporal tolerances. The repository also contains **disabled-by-default experimental modules**: client-side rendering mixins (`culling/`, `adaptive/`) and memory Squeezer utilities (`squeezer/`), which remain inactive unless explicitly enabled in configuration.
 
 Rather than applying arbitrary tick-skipping heuristics, **KilllTheFrizz** is built around an empirical performance engineering lifecycle:
 
@@ -106,7 +106,7 @@ $$
 
 ## 📊 Empirical Benchmarks & Statistical Validation
 
-> **Important Interpretation Note:** All benchmarks were executed on an isolated dedicated server (Java 21.0.6+7-LTS, NeoForge 21.1.265, `-Xms4G -Xmx4G -XX:+UseG1GC`) using alternating OFF/SAFE repetitions. **Method-level reductions** measure direct savings in the targeted subsystem, whereas **whole-server MSPT** reflects total server tick duration across all world systems and varies by workload composition and sample size.
+> **Important Interpretation Note:** All benchmarks were executed on an isolated dedicated server (Java 21.0.6+7-LTS, NeoForge 21.1.265, `-Xms4G -Xmx4G -XX:+UseG1GC`) using alternating OFF/SAFE repetitions (`N=5` per configuration in Phases 7.8 & 7.10; `N=3` per configuration, `df=2` in Phase 7.9.6). **Method-level reductions** measure direct savings in the targeted subsystem, whereas **whole-server MSPT** reflects total server tick duration across all world systems and varies by workload composition and sample size. At `N=5` and `d ≈ 0.94`, statistical power is ~23%, so non-significant whole-server MSPT differences indicate an underpowered sample rather than proof of zero effect (`N >= 15` would be needed for ~69% power). Raw benchmark JSON files are committed in [`results/`](results/); raw server logs and Spark dumps are not committed.
 
 ### 1. `SleepingEntities` Controlled Benchmark (Phase 7.8)
 
@@ -114,13 +114,13 @@ $$
 
 | Workload Scenario | Metric | Vanilla (OFF) Mean $\pm$ SD | SAFE Mean $\pm$ SD | Relative Change | Statistical Significance |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| **Scenario A: Dense Pen**<br>*(250 Cows in 16x16)* | **Median MSPT**<br>**P95 MSPT**<br>`pushEntities()` Total Time<br>Entity Sleeping Ratio | $3.20 \pm 0.07\text{ ms}$<br>$3.84 \pm 0.09\text{ ms}$<br>$513.72 \pm 7.68\text{ ms}$<br>$0.00\%$ | $3.06 \pm 0.05\text{ ms}$<br>$3.72 \pm 0.23\text{ ms}$<br>$429.74 \pm 7.19\text{ ms}$<br>$14.76 \pm 1.36\%$ | **-4.38%**<br>**-3.13%**<br>**-16.35%**<br>**+14.76%** | $t = 3.50, p < 0.01$<br>$t = 1.10, p > 0.05$ ($1.3\sigma$)<br>$t = 17.85, p < 10^{-5}$<br>$40,740\text{ calls skipped/run}$ |
-| **Scenario B: Mixed Farm**<br>*(160 Animals + 40 Villagers)* | **Median MSPT**<br>**P95 MSPT**<br>Total Entity Compute Time<br>Entity Sleeping Ratio | $4.04 \pm 0.13\text{ ms}$<br>$4.96 \pm 0.11\text{ ms}$<br>$2,158.8 \pm 51.7\text{ ms}$<br>$0.00\%$ | $3.56 \pm 0.11\text{ ms}$<br>$4.44 \pm 0.11\text{ ms}$<br>$1,664.2 \pm 42.8\text{ ms}$<br>$32.66 \pm 0.75\%$ | **-11.88%**<br>**-10.48%**<br>**-22.91%**<br>**+32.66%** | $t = 6.10, p = 0.00028$<br>$t = 7.21, p = 0.00009$ ($4.7\sigma$)<br>$t = 16.48, p < 10^{-5}$<br>$72,100\text{ calls skipped/run}$ |
+| **Scenario A: Dense Pen**<br>*(250 Cows in 16x16)* | **Median MSPT**<br>**P95 MSPT**<br>`pushEntities()` Total Time<br>Entity Sleeping Ratio | $3.20 \pm 0.07\text{ ms}$<br>$3.84 \pm 0.09\text{ ms}$<br>$513.72 \pm 7.68\text{ ms}$<br>$0.00\%$ | $3.06 \pm 0.05\text{ ms}$<br>$3.72 \pm 0.23\text{ ms}$<br>$429.74 \pm 7.19\text{ ms}$<br>$14.76 \pm 1.36\%$ | **-4.38%**<br>**-3.13%**<br>**-16.35%**<br>**+14.76%** | $t = 3.50, p \approx 0.007$ (does not survive Bonferroni $\alpha = 0.0014$)<br>$t = 1.10, p > 0.05$ ($\sim 1.0\sigma$)<br>$t = 17.85, p < 10^{-5}$ (survives Bonferroni)<br>$40,740\text{ calls skipped/run}$ |
+| **Scenario B: Mixed Farm**<br>*(160 Animals + 40 Villagers)* | **Median MSPT**<br>**P95 MSPT**<br>Total Entity Compute Time<br>Entity Sleeping Ratio | $4.04 \pm 0.13\text{ ms}$<br>$4.96 \pm 0.11\text{ ms}$<br>$2,158.8 \pm 51.7\text{ ms}$<br>$0.00\%$ | $3.56 \pm 0.11\text{ ms}$<br>$4.44 \pm 0.11\text{ ms}$<br>$1,664.2 \pm 42.8\text{ ms}$<br>$32.66 \pm 0.75\%$ | **-11.88%**<br>**-10.48%**<br>**-22.91%**<br>**+32.66%** | $t = 6.10, p = 0.00028$ (survives Bonferroni)<br>$t = 7.21, p \approx 0.00009$ ($\sim 3.9\sigma$, survives Bonferroni)<br>$t = 16.48, p < 10^{-5}$ (survives Bonferroni)<br>$72,100\text{ calls skipped/run}$ |
 | **Scenario C: Roaming Control**<br>*(100 Wandering Cows)* | **Median MSPT**<br>**P95 MSPT**<br>IdleCheck Hook Overhead | $0.80 \pm 0.00\text{ ms}$<br>$1.06 \pm 0.09\text{ ms}$<br>$0.00\ \mu\text{s/tick}$ | $0.78 \pm 0.04\text{ ms}$<br>$1.02 \pm 0.04\text{ ms}$<br>$+1.87\ \mu\text{s/tick}$ | $-2.50\%$<br>$-3.77\%$<br>$+0.0037\%$ budget | $t = 1.00, p > 0.35$ (Noise)<br>$t = 0.89, p > 0.40$ (Noise)<br>$18.7\text{ ns/mob/tick}$ (Zero penalty) |
 
 ### 2. `VillagerBrainThrottler` Benchmarks (Phases 7.9.6 & 7.9.7.5)
 
-*Below are both the Phase 7.9.6 method-level campaign results (200-tick windows) and the Phase 7.9.7.5 hardened multi-scenario verification (30 runs across 5 topologies, 150-tick windows).*
+*Below are both the Phase 7.9.6 method-level campaign results (`N=3` per configuration, `df=2`, 200-tick windows) and the Phase 7.9.7.5 hardened multi-scenario verification (30 runs across 5 topologies, 150-tick windows). Note: in Phase 7.9.6 ON runs, Spark's 0.1 ms rounding produced a zero-variance quantization artifact (`1.100 ± 0.000 ms`) that collapses Welch's `df` to 2; parametric p-values on quantized MSPT should be interpreted cautiously alongside continuous `KtfProfiler` CPU timings.*
 
 | Campaign & Workload | `Brain.tick()` Calls | Brain CPU Time | Median MSPT ($\Delta\%$) | P95 MSPT ($\Delta\%$) | Notes / Statistical Verification |
 | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -171,11 +171,11 @@ $$
 
 ## 🛡️ Automated Testing & Gameplay Regression Matrices
 
-The project maintains **144 passing JUnit 5 unit tests** (covering modulo stagger math, 64-bit overflow boundaries, velocity thresholds, profiler state isolation, and fail-open behavior) alongside **31 passed in-game regression checks** across three dedicated validation suites:
+The project maintains **147 passing JUnit 5 unit tests** (covering modulo stagger math, 64-bit overflow boundaries, velocity thresholds, throttler/idle-checker decision helpers, profiler state isolation, and fail-open behavior) alongside **31 regression checks** across three dedicated validation suites. Evidence in these matrices combines **automated dedicated-server telemetry / CLI checks** and **static code-path analysis**; manual interactive client gameplay (such as wheat feeding, boat boarding, and player-ignited TNT) was **not manually executed**:
 
-1. **Sleeping Entities Regression Suite (Phase 7.7.3 — 10/10 PASS):** Verified player damage wake-up (`hurtTime = 10`), awake-to-sleeping collision impulse wake-up ($+0.05$ velocity transfer), 250-cow enclosure stability, wheat feeding & breeding (`InLove: 600`), leash physics, boat/minecart mounting, `maxEntityCramming = 24` suffocation, `save-all flush` NBT persistence, Nether portal cooldowns, and TNT explosion wake-ups.
-2. **Villager Gameplay Contracts (Phase 7.9.7.4 — 13/13 PASS):** Verified identical zombie flee reaction latency ($25.0\text{ ticks} / 1.25\text{ s}$ in both OFF and SAFE), workstation claiming, world-clock restocking parity ($\Delta \le 4\text{ ticks}$), dusk bed sleeping, dawn wake-up, and memory TTL accuracy.
-3. **Collision Throttler Regression Matrix (Phase 7.10.6 — 8/8 PASS):** Verified `< 6.0m` player proximity 20 Hz bypass, overlapping cow separation ($1.668\text{ m}$ within 30 ticks), cramming stabilization (35 cows reduced to 24 in $3.0\text{ s}$), leash tension, vehicle sync, damage wake-up, villager trade restocking, and clean chunk serialization.
+1. **Sleeping Entities Regression Suite (Phase 7.7.3 — Automated CLI + Static Code Analysis):** Automated server telemetry covered dense pen stability (250 cows), `maxEntityCramming = 24` suffocation, `save-all flush` NBT persistence, `PortalCooldown`, and command-triggered TNT; remaining interaction paths (wheat feeding, leash physics, boat/minecart mounting) rely on static vanilla invariant analysis rather than manual client testing.
+2. **Villager Gameplay Contracts (Phase 7.9.7.4 — Automated Telemetry + Static Code Analysis):** Automated server telemetry verified zombie flee reaction latency ($25.0\text{ ticks} / 1.25\text{ s}$ in both OFF and SAFE) and restocking cadence; remaining contracts (workstation claiming, dusk bed sleeping, dawn wake-up, memory TTL) are verified via static code-path analysis of `VillagerBrainThrottler` and `Brain.tick()`.
+3. **Collision Throttler Regression Matrix (Phase 7.10.6 — Automated Telemetry + Static Code Analysis):** Automated server checks verified overlapping cow separation ($1.668\text{ m}$ within 30 ticks) and cramming stabilization (35 cows reduced to 24 in $3.0\text{ s}$); remaining fast-path bypasses (`< 6.0m` player proximity, leash tension, vehicle sync, damage wake-up) are verified via static code-path analysis.
 
 ---
 
@@ -193,7 +193,7 @@ In accordance with strict engineering transparency, the following bounded behavi
 ## 🔓 Source Code & Licensing
 
 * **Repository Status:** This repository is **Open Source**, with Phases 7.1 through 7.10.9 (`SleepingEntities`, `VillagerBrainThrottler`, and `CollisionThrottler`) completed, audited, and verified. Future development (Phase 7.11+) is planned to investigate chunk and block-entity processing.
-* **License:** Formal open-source licensing terms have not yet been finalized. Until an explicit `LICENSE` file is added to the root directory, standard copyright protections apply.
+* **License:** Licensed under the [MIT License](LICENSE) (matching `mod_license=MIT` in [`gradle.properties`](gradle.properties)).
 
 For orders, please contact:
 

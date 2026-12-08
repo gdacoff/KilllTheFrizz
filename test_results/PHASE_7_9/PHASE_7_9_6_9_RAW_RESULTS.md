@@ -1,16 +1,19 @@
-# Phase 7.9.6.9 — Сырые результаты контролируемого бенчмарка (Raw Results)
+# Phase 7.9.6.9 — Controlled Benchmark Raw Results
 
-**Проект:** KilllTheFrizz  
-**Платформа:** Minecraft 1.21.1 | NeoForge 21.1.265 | Java 21  
-**Ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-03  
-**Машиночитаемый файл:** `results/phase_7_9_6_benchmark_data.json`
+**Project:** KilllTheFrizz  
+**Platform:** Minecraft 1.21.1 | NeoForge 21.1.265 | Java 21  
+**Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-03  
+**Sample Size:** `N=3` replicates per configuration (`df=2`)  
+**Machine-Readable File:** `results/phase_7_9_6_benchmark_data.json`
+
+> **Measurement Note:** Spark MSPT outputs are quantized to 0.1 ms increments. On `N=3` ON runs in Scenarios 1, 3, and 4, all 3 replicates rounded to identical median MSPT values (`1.10 ms`, `1.20 ms`, `1.90 ms`), creating a zero-variance quantization artifact (`1.100 ± 0.000 ms` in Scenario 1) that collapses Welch's `df` to 2.
 
 ---
 
-## 1. Сценарий 1: 40 стационарных жителей в стойлах (1x1 Stalls)
+## 1. Scenario 1: 40 Stationary Villagers in Stalls (1x1 Stalls)
 
-| Конфигурация & Реплика | Медиана MSPT (мс) | P95 MSPT (мс) | Вызовы Brain.tick | Время Brain.tick (мс) | Вызовы serverAiStep | Время serverAiStep (мс) |
+| Configuration & Replicate | Median MSPT (ms) | P95 MSPT (ms) | `Brain.tick` Calls | `Brain.tick` Time (ms) | `serverAiStep` Calls | `serverAiStep` Time (ms) |
 |---|---|---|---|---|---|---|
 | **OFF — Rep 1** | 1.70 ms | 3.50 ms | 7,960 | 287.2 ms | 7,960 | 338.4 ms |
 | **OFF — Rep 2** | 1.50 ms | 3.60 ms | 7,960 | 281.1 ms | 7,960 | 329.1 ms |
@@ -21,9 +24,9 @@
 
 ---
 
-## 2. Сценарий 2: Смешанная популяция 200 сущностей (40 жителей + 160 животных)
+## 2. Scenario 2: Mixed Population of 200 Entities (40 Villagers + 160 Animals)
 
-| Конфигурация & Реплика | Медиана MSPT (мс) | P95 MSPT (мс) | Вызовы Brain.tick | Время Brain.tick (мс) | Вызовы serverAiStep | Время serverAiStep (мс) |
+| Configuration & Replicate | Median MSPT (ms) | P95 MSPT (ms) | `Brain.tick` Calls | `Brain.tick` Time (ms) | `serverAiStep` Calls | `serverAiStep` Time (ms) |
 |---|---|---|---|---|---|---|
 | **OFF — Rep 1** | 2.90 ms | 4.70 ms | 7,960 | 293.3 ms | 39,800 | 582.4 ms |
 | **OFF — Rep 2** | 4.90 ms | 6.90 ms | 7,960 | 313.4 ms | 39,800 | 621.7 ms |
@@ -34,9 +37,9 @@
 
 ---
 
-## 3. Сценарий 3: 40 активных бродячих жителей (32x32 Enclosure)
+## 3. Scenario 3: 40 Active Wandering Villagers (32x32 Enclosure)
 
-| Конфигурация & Реплика | Медиана MSPT (мс) | P95 MSPT (мс) | Вызовы Brain.tick | Время Brain.tick (мс) | Вызовы serverAiStep | Время serverAiStep (мс) |
+| Configuration & Replicate | Median MSPT (ms) | P95 MSPT (ms) | `Brain.tick` Calls | `Brain.tick` Time (ms) | `serverAiStep` Calls | `serverAiStep` Time (ms) |
 |---|---|---|---|---|---|---|
 | **OFF — Rep 1** | 2.60 ms | 4.60 ms | 7,960 | 261.3 ms | 7,960 | 311.2 ms |
 | **OFF — Rep 2** | 1.50 ms | 3.20 ms | 7,960 | 262.3 ms | 7,960 | 310.8 ms |
@@ -47,9 +50,9 @@
 
 ---
 
-## 4. Сценарий 4: Контрольная группа 160 пассивных животных (Control)
+## 4. Scenario 4: Control Group 160 Passive Animals (Control)
 
-| Конфигурация & Реплика | Медиана MSPT (мс) | P95 MSPT (мс) | Вызовы Brain.tick | Время Brain.tick (мс) | Вызовы serverAiStep | Время serverAiStep (мс) |
+| Configuration & Replicate | Median MSPT (ms) | P95 MSPT (ms) | `Brain.tick` Calls | `Brain.tick` Time (ms) | `serverAiStep` Calls | `serverAiStep` Time (ms) |
 |---|---|---|---|---|---|---|
 | **OFF — Rep 1** | 1.70 ms | 2.00 ms | 0 | 0.0 ms | 31,840 | 184.2 ms |
 | **OFF — Rep 2** | 1.90 ms | 2.40 ms | 0 | 0.0 ms | 31,840 | 189.5 ms |

@@ -52,51 +52,29 @@ public final class IdleChecker {
             // 1b. Awake entity hot path early exit (Phase 7.7.1).
             // Awake mobs only evaluate sleep eligibility once every 16 ticks.
             // On intermediate ticks, skip all wake/sleep checks and return false immediately (remain awake).
-            boolean evalTick = isAwakeEvalTick(mob.tickCount, mob.getId());
-            if (!wasSleeping && !evalTick) {
+            if (shouldSkipAwakeHotPath(wasSleeping, mob.tickCount, mob.getId())) {
                 return false;
             }
 
             // 2. Cheap per-tick wake-up checks (must run every tick, no delay).
-            if (isForceAwake(mob)) {
-                KtfStats.recordRejection(RejectionReason.FORCE_AWAKE);
-                return false;
-            }
-            if (mob.hurtTime > 0 || mob.isOnFire()) {
-                KtfStats.recordRejection(RejectionReason.BURNING_OR_HURT_OR_EFFECTS);
-                return false;
-            }
-            if (mob.getTarget() != null) {
-                KtfStats.recordRejection(RejectionReason.HAS_TARGET);
-                return false;
-            }
-            if (!mob.onGround() || mob.isFallFlying()) {
-                KtfStats.recordRejection(RejectionReason.NOT_ON_GROUND);
-                return false;
-            }
-            if (mob.isInWater() || mob.isInLava()) {
-                KtfStats.recordRejection(RejectionReason.IN_FLUID);
-                return false;
-            }
-            if (mob.getDeltaMovement().horizontalDistanceSqr() > serverCfg.maxIdleVelocitySqr()) {
-                KtfStats.recordRejection(RejectionReason.VELOCITY);
-                return false;
-            }
-            if (mob.isPassenger() || mob.isVehicle() || mob.isLeashed()) {
-                KtfStats.recordRejection(RejectionReason.PASSENGER_OR_LEASHED);
-                return false;
-            }
-            if (!mob.getActiveEffects().isEmpty()) {
-                KtfStats.recordRejection(RejectionReason.BURNING_OR_HURT_OR_EFFECTS);
-                return false;
-            }
-            if (!mob.getNavigation().isDone()) {
-                KtfStats.recordRejection(RejectionReason.NAVIGATING);
-                return false;
-            }
-            int heartbeat = serverCfg.heartbeatTicks();
-            if (heartbeat > 0 && Math.floorMod((long) mob.tickCount + mob.getId(), (long) heartbeat) == 0) {
-                KtfStats.recordRejection(RejectionReason.HEARTBEAT);
+            RejectionReason cheapRejection = evaluateCheapWakeChecks(
+                    isForceAwake(mob),
+                    mob.hurtTime,
+                    mob.isOnFire(),
+                    mob.getTarget() != null,
+                    mob.onGround(),
+                    mob.isFallFlying(),
+                    mob.isInWater() || mob.isInLava(),
+                    mob.getDeltaMovement().horizontalDistanceSqr(),
+                    serverCfg.maxIdleVelocitySqr(),
+                    mob.isPassenger() || mob.isVehicle() || mob.isLeashed(),
+                    !mob.getActiveEffects().isEmpty(),
+                    !mob.getNavigation().isDone(),
+                    mob.tickCount,
+                    mob.getId(),
+                    serverCfg.heartbeatTicks());
+            if (cheapRejection != null) {
+                KtfStats.recordRejection(cheapRejection);
                 return false;
             }
 
@@ -151,6 +129,59 @@ public final class IdleChecker {
             KtfLogger.errorRateLimited("idle_checker_err", "Error in IdleChecker: " + t.getMessage());
             return false;
         }
+    }
+
+    static boolean shouldSkipAwakeHotPath(boolean wasSleeping, int tickCount, int entityId) {
+        return !wasSleeping && !isAwakeEvalTick(tickCount, entityId);
+    }
+
+    static RejectionReason evaluateCheapWakeChecks(
+            boolean forceAwake,
+            int hurtTime,
+            boolean onFire,
+            boolean hasTarget,
+            boolean onGround,
+            boolean fallFlying,
+            boolean inFluid,
+            double horizontalVelocitySqr,
+            double maxIdleVelocitySqr,
+            boolean passengerOrVehicleOrLeashed,
+            boolean hasActiveEffects,
+            boolean navigating,
+            int tickCount,
+            int entityId,
+            int heartbeatTicks) {
+        if (forceAwake) {
+            return RejectionReason.FORCE_AWAKE;
+        }
+        if (hurtTime > 0 || onFire) {
+            return RejectionReason.BURNING_OR_HURT_OR_EFFECTS;
+        }
+        if (hasTarget) {
+            return RejectionReason.HAS_TARGET;
+        }
+        if (!onGround || fallFlying) {
+            return RejectionReason.NOT_ON_GROUND;
+        }
+        if (inFluid) {
+            return RejectionReason.IN_FLUID;
+        }
+        if (horizontalVelocitySqr > maxIdleVelocitySqr) {
+            return RejectionReason.VELOCITY;
+        }
+        if (passengerOrVehicleOrLeashed) {
+            return RejectionReason.PASSENGER_OR_LEASHED;
+        }
+        if (hasActiveEffects) {
+            return RejectionReason.BURNING_OR_HURT_OR_EFFECTS;
+        }
+        if (navigating) {
+            return RejectionReason.NAVIGATING;
+        }
+        if (heartbeatTicks > 0 && Math.floorMod((long) tickCount + entityId, (long) heartbeatTicks) == 0) {
+            return RejectionReason.HEARTBEAT;
+        }
+        return null;
     }
 
     /**

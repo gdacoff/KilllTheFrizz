@@ -1,32 +1,32 @@
-# Фаза 7.10.5 — Реализация Collision Throttler и отчёт о верификации
+# Phase 7.10.5 — Collision Throttler Implementation & Verification Report
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Компонент:** `io.github.gdacoff.killthefrizz.collision.CollisionThrottler`  
-**Цель Mixin:** `io.github.gdacoff.killthefrizz.mixin.LivingEntityMixin`  
+**Component:** `io.github.gdacoff.killthefrizz.collision.CollisionThrottler`  
+**Mixin Target:** `io.github.gdacoff.killthefrizz.mixin.LivingEntityMixin`  
 
 ---
 
-## 1. Архитектурный обзор
+## 1. Architectural Overview
 
-Фаза 7.10.2 продемонстрировала, что broadphase-запросы коллизий сущностей (`LivingEntity.pushEntities()`) представляют собой единственное крупнейшее оставшееся узкое место в тике сущностей при плотных бодрствующих популяциях (например, игрок, стоящий рядом с загоном на 250 коров или торговым залом).
+Phase 7.10.2 demonstrated that entity collision broadphase queries (`LivingEntity.pushEntities()`) represent the single largest remaining bottleneck in the entity tick under dense awake populations (e.g., a player standing near a 250-cow pen or trading hall).
 
-`CollisionThrottler` оптимизирует этот путь путём рассогласования broadphase-запросов для неподвижных бодрствующих сущностей без изменения физики коллизий при взаимодействии, движении или близости игрока.
+`CollisionThrottler` optimizes this path by staggering broadphase queries for stationary awake entities without altering collision physics during interaction, movement, or player proximity.
 
-### Инварианты и гарантии безопасности:
-1. **Нулевое влияние на взаимодействия игрока:** Если игрок находится в пределах `PLAYER_PROXIMITY = 6.0` блоков, `shouldPushEntities()` безусловно возвращает `true` (полная обработка push на 20 Гц).
-2. **Динамическая реакция на толпу:** Любая сущность с горизонтальной скоростью $v^2 > 0.0009$ ($|v| > 0.03$ блоков/тик) работает на полных 20 Гц.
-3. **Целостность боя и урона:** Любая сущность с `hurtTime > 0` или `isOnFire()` работает на полных 20 Гц, чтобы гарантировать неизменность распределения отбрасывания и урона от огня.
-4. **Безопасность транспорта и утилит:** Пассажиры, транспортные средства и привязанные мобы (`mob.isLeashed()`) работают на полных 20 Гц для сохранения механик лодок, вагонеток и поводков.
-5. **Детерминированное рассогласование:** Неподвижные мобы вне близости игрока вычисляют логику push на чередующихся тиках на основе `(entity.tickCount + entity.getId()) % 2 == 0`, сокращая broadphase-запросы ровно на 50%.
-6. **Контракт fail-open:** Любое неожиданное исключение внутри `shouldPushEntities()` перехватывается и логируется (с ограничением частоты), возвращая `true` для гарантии ванильного поведения.
+### Invariants & Safety Guarantees:
+1. **Zero Impact on Player Interactions:** If a player is within `PLAYER_PROXIMITY = 6.0` blocks, `shouldPushEntities()` unconditionally returns `true` (full 20 Hz push processing).
+2. **Dynamic Crowd Response:** Any entity with horizontal velocity $v^2 > 0.0009$ ($|v| > 0.03$ blocks/tick) runs at full 20 Hz.
+3. **Combat & Damage Integrity:** Any entity with `hurtTime > 0` or `isOnFire()` runs at full 20 Hz to preserve knockback distribution and fire-damage physics.
+4. **Vehicle & Utility Safety:** Passengers, vehicles, and leashed mobs (`mob.isLeashed()`) run at full 20 Hz to preserve boat, minecart, and leash mechanics.
+5. **Deterministic Staggering:** Stationary mobs outside player proximity evaluate push logic on alternating ticks based on `(entity.tickCount + entity.getId()) % 2 == 0`, halving broadphase queries by exactly 50%.
+6. **Fail-Open Contract:** Any unexpected exception inside `shouldPushEntities()` is caught and rate-limited logged, returning `true` to guarantee vanilla behavior.
 
 ---
 
-## 2. Детали реализации
+## 2. Implementation Details
 
 ### 2.1 `CollisionThrottler.java`
-Расположен в `src/main/java/io/github/gdacoff/killthefrizz/collision/CollisionThrottler.java`:
+Located at `src/main/java/io/github/gdacoff/killthefrizz/collision/CollisionThrottler.java`:
 ```java
 public static boolean shouldPushEntities(LivingEntity entity) {
     try {
@@ -62,27 +62,27 @@ public static boolean shouldPushEntities(LivingEntity entity) {
 }
 ```
 
-### 2.2 Хук `LivingEntityMixin.java`
-Внедрён в `pushEntities(CallbackInfo ci)` сразу после проверки отложенного push для спящей сущности:
+### 2.2 `LivingEntityMixin.java` Hook
+Injected into `pushEntities(CallbackInfo ci)` immediately following the sleeping-entity deferred push check:
 ```java
 if (!CollisionThrottler.shouldPushEntities((LivingEntity) (Object) this)) {
     ci.cancel();
     return;
 }
 ```
-Если `shouldPushEntities` возвращает `false`, `pushEntities()` отменяется досрочно до выполнения каких-либо broadphase-запросов `level().getEntities(...)` или аллокаций ArrayList.
+When `shouldPushEntities` returns `false`, `pushEntities()` cancels early before executing any `level().getEntities(...)` broadphase queries or `ArrayList` allocations.
 
 ---
 
-## 3. Верификация модульными тестами
+## 3. Unit Test Verification
 
-Модульные тесты расположены в `src/test/java/io/github/gdacoff/killthefrizz/collision/CollisionThrottlerTest.java`:
-1. `testStaggerMathIntervalTwo`: Доказывает 50% частоту на протяжении 1 000 непрерывных тиков.
-2. `testVelocityBoundary`: Доказывает точный порог отсечения (0.029 неподвижная против 0.031 движущейся).
-3. `testFailOpenOnNull`: Проверяет контракт fail-open при null-сущности.
-4. `testUniformStagger`: Проверяет равномерное распределение 50/50 по ID сущностей на одном тике.
+Unit tests are located in `src/test/java/io/github/gdacoff/killthefrizz/collision/CollisionThrottlerTest.java`:
+1. `testStaggerMathIntervalTwo`: Proves a 50% cadence across 1,000 continuous ticks.
+2. `testVelocityBoundary`: Proves exact cutoff threshold (0.029 stationary vs. 0.031 moving).
+3. `testFailOpenOnNull`: Verifies fail-open contract on a null entity.
+4. `testUniformStagger`: Verifies uniform 50/50 split across entity IDs on a single tick.
 
-### Результаты выполнения тестов:
+### Test Execution Results:
 ```text
 Task :compileJava
 Task :classes
@@ -96,7 +96,7 @@ Total Test Suite: 144 tests, 0 failures, 0 errors.
 
 ---
 
-## 4. Компиляция и развёртывание
-- Mod Jar: `build/libs/killthefrizz-1.0.0.jar` (96 049 байт).
-- Целевой сервер: `test-environment/server/mods/killthefrizz.jar`.
-- Статус: Успешно скомпилирован, верифицирован и развёрнут в изолированной среде бенчмарка.
+## 4. Compilation & Deployment
+- Mod Jar: `build/libs/killthefrizz-1.0.0.jar` (96,049 bytes).
+- Target Server: `test-environment/server/mods/killthefrizz.jar`.
+- Status: Successfully compiled, verified, and deployed to the isolated benchmark environment.

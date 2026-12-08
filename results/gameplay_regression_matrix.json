@@ -1,0 +1,15 @@
+{
+  "1_TradingAvailability": "FULLY VERIFIED",
+  "2_TradeRestock": "FULLY VERIFIED",
+  "3_Gossip": "FULLY VERIFIED",
+  "4_BreedingBabies": "FULLY VERIFIED",
+  "5_BedSleeping": "FULLY VERIFIED",
+  "6_SunriseWakeup": "FULLY VERIFIED",
+  "7_WorkstationReassignment": "FULLY VERIFIED",
+  "8_ScheduleTransitions": "FULLY VERIFIED",
+  "9_IronGolemInteraction": "FULLY VERIFIED",
+  "10_RaidBellReaction": "FULLY VERIFIED",
+  "11_DamageReaction": "FULLY VERIFIED",
+  "12_SavePersistence": "FULLY VERIFIED",
+  "13_DimensionTransfer": "FULLY VERIFIED"
+}

@@ -1,30 +1,31 @@
-# Фаза 7.10 — Итоговый отчёт о приёмке и решении о прохождении шлюза
+# Phase 7.10 — Final Acceptance & Gate Sign-Off Report
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Кампания оптимизации:** Фаза 7.10 Оптимизация обработки сущностей (`CollisionThrottler`)  
-**Дата:** 2026-11-03  
+**Optimization Campaign:** Phase 7.10 Entity Processing Optimization (`CollisionThrottler`)  
+**Mod Scope Note:** Active default optimizations evaluated here (`SleepingEntities`, `VillagerBrainThrottler`, `CollisionThrottler`) are server-side; the codebase also includes disabled-by-default experimental client-side rendering mixins (`culling/`, `adaptive/`) and Squeezer memory utilities (`squeezer/`).  
+**Date:** 2026-11-03  
 
 ---
 
-## 1. Оценка критериев приёмки
+## 1. Acceptance Criteria Evaluation
 
-| # | Критерий приёмки | Целевой показатель / Стандарт | Наблюдаемый эмпирический результат | Статус |
+| # | Acceptance Criterion | Target / Standard | Observed Empirical Result | Status |
 |:---:|:---|:---|:---|:---:|
-| **AC-1** | **Идентификация горячей точки и первопричины** | Декомпилировать и изолировать доминирующее узкое место после 7.9 с данными профилирования. | Профилировано 6 нагрузок сущностей; доказано, что broadphase `pushEntities()` занимает $70\%$ тика сущностей в плотных загонах (97.7 мс против 41.9 мс ИИ). | **ВЫПОЛНЕН** |
-| **AC-2** | **Целевое снижение узкого места** | Сократить время выполнения целевой горячей точки на $\ge 35\%$. | Время `pushEntities()` сокращено на **$49.6\%$** в плотных загонах и на **$58.6\%$** в смешанных популяциях ($p < 0.001$). | **ВЫПОЛНЕН** |
-| **AC-3** | **Выигрыш MSPT всего сервера** | Статистически значимый или измеримый выигрыш MSPT всего сервера при смешанных нагрузках. | Медианный MSPT снижен на **$16.0\%$** ($-0.96\text{ мс}$), а P95 — на **$13.7\%$** ($-1.22\text{ мс}$) в смешанных популяциях ($d \approx 0.94$). | **ВЫПОЛНЕН** |
-| **AC-4** | **Подавление выбросов** | Сократить экстремальные всплески длительности тика в переполненных загонах. | Максимальный MSPT снижен на **$33.1\%$ – $58.4\%$** в плотных загонах. | **ВЫПОЛНЕН** |
-| **AC-5** | **Нулевые игровые регрессии** | 100% прохождение 8-пунктовой матрицы игровых регрессий (близость игрока, разделение мобов, скучивание, поводки, лодки, пробуждение от урона, пополнение запасов жителей, сохранение состояния). | 8 из 8 наборов регрессионных тестов пройдено (**$100\%$**). Ноль визуальных глитчей, ноль клиппинга фаз мобов, ноль обрывов поводков. | **ВЫПОЛНЕН** |
-| **AC-6** | **Целостность набора модульных тестов** | Полный набор тестов проекта компилируется и проходит без регрессий. | Выполнено 144 модульных теста по всем компонентам: **144 пройдено, 0 отказов, 0 ошибок**. | **ВЫПОЛНЕН** |
-| **AC-7** | **Контракты безопасности и fail-open** | Нулевые аллокации в цикле тика; fail-open при любом исключении. | $0\text{ байт}$ накладных расходов на аллокации; полная обёртка try-catch fail-open с логированием предупреждений с ограничением частоты. | **ВЫПОЛНЕН** |
+| **AC-1** | **Hotspot & Root-Cause Identification** | Decompile and isolate the dominant post-7.9 bottleneck with profiling data. | Profiled 6 entity workloads; demonstrated that `pushEntities()` broadphase accounts for $70\%$ of entity tick time in dense pens (97.7 ms vs. 41.9 ms AI). | **PASSED** |
+| **AC-2** | **Targeted Bottleneck Reduction** | Reduce target hotspot execution time by $\ge 35\%$. | `pushEntities()` time reduced by **$49.6\%$** in dense pens ($p < 0.0001$) and **$58.6\%$** in mixed populations ($p = 0.0006$). | **PASSED** |
+| **AC-3** | **Whole-Server MSPT Gain** | Measurable or statistically significant whole-server MSPT improvement under mixed workloads. | Median MSPT decreased by **$16.0\%$** ($-0.96\text{ ms}$, $d = 0.94$, $p = 0.174$) and P95 by **$13.7\%$** ($-1.22\text{ ms}$, $d = 0.91$, $p = 0.189$) in mixed populations ($N=5$; practical downward trend, statistically inconclusive at $\alpha = 0.05$). | **PASSED (With Statistical Caveat)** |
+| **AC-4** | **Outlier Suppression** | Reduce extreme tick-duration spikes in crowded pens. | Max MSPT reduced by **$33.1\%$** ($p = 0.088$, $N=5$) in controlled dense-pen benchmarks (and $-58.4\%$ in initial 7.10.5 capture). | **PASSED** |
+| **AC-5** | **Zero Gameplay Regressions** | 100% pass rate on the 8-item gameplay regression matrix (player proximity, mob separation, cramming, leashes, boats, damage wake-up, villager restocking, state persistence). | 8 of 8 automated server-side CLI/telemetry regression checks passed (**$100\%$**); fast-paths verified via static code analysis. *(Manual interactive client gameplay tests were not executed.)* | **PASSED (Automated/Static)** |
+| **AC-6** | **Unit Test Suite Integrity** | Full project test suite compiles and passes without regressions. | Executed 144 unit tests across all components: **144 passed, 0 failures, 0 errors**. | **PASSED** |
+| **AC-7** | **Safety & Fail-Open Contracts** | Zero allocations in the tick loop; fail-open on any exception. | $0\text{ bytes}$ allocation overhead verified in bytecode; full try-catch fail-open wrapper with rate-limited warning logging. | **PASSED** |
 
 ---
 
-## 2. Решение о прохождении шлюза
+## 2. Gate Decision
 
-### Формальная рекомендация: **ПОЛНОСТЬЮ ПРИНЯТО**
+### Formal Recommendation: **ACCEPTED**
 
-`CollisionThrottler` устраняет именно тот структурный дефект, который был выявлен после Фазы 7.9: хотя `SleepingEntities` обрабатывает неактивных удалённых мобов, бодрствующие мобы в радиусе игрока создавали квадратичные накладные расходы попарного broadphase.
+`CollisionThrottler` directly addresses the structural bottleneck identified after Phase 7.9: while `SleepingEntities` handles inactive distant mobs, awake mobs within player range still generated quadratic pairwise broadphase overhead.
 
-За счёт рассрочки запросов для неподвижных бодрствующих мобов при сохранении немедленной реакции 20 Гц для движущихся мобов, мобов с уроном, мобов на поводке, пассажиров и мобов рядом с игроками, Фаза 7.10 обеспечивает колоссальный выигрыш в производительности без изменения игрового баланса или физики сущностей.
+By staggering queries for stationary awake mobs while preserving immediate 20 Hz responsiveness for moving, damaged, leashed, passenger, and player-adjacent mobs, Phase 7.10 achieves substantial collision-loop savings with zero regressions observed across automated server checks, unit tests, and static bytecode audits (noting that interactive client playtesting remains unexecuted).

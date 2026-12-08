@@ -1,83 +1,83 @@
-# Фаза 7.9.2 — Ранжирование серверных хотспотов и потенциал оптимизации
+# Phase 7.9.2 — Server Hotspot Ranking & Optimization Potential
 
-**Кампания:** Master Engineering Campaign (Фаза 7.8 → Фаза 7.9)  
-**Проект:** KilllTheFrizz  
+**Campaign:** Master Engineering Campaign (Phase 7.8 → Phase 7.9)  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевая ветка:** `phase-7-core-sleepingentities` | **Базовый коммит:** `eb2408b`  
-**Дата:** 2026-11-03  
-**Статус:** ЗАВЕРШЕНО (результат подфазы 7.9.2)
+**Target Branch:** `phase-7-core-sleepingentities` | **Base Commit:** `eb2408b`  
+**Date:** 2026-11-03  
+**Status:** COMPLETED (Phase 7.9.2 Deliverable)
 
 ---
 
-## 1. Методология ранжирования
+## 1. Ranking Methodology
 
-Кандидаты в хотспоты ранжируются по **Индексу потенциала оптимизации (OPI)** — инженерной метрике, интегрирующей:
-- **Измеренную задержку CPU:** долю тикового бюджета, потребляемую операцией.
-- **Коэффициент масштабируемости:** как операция масштабируется при росте плотности игроков и сущностей ($O(N)$ против $O(N^2)$).
-- **Осуществимость оптимизации:** возможность безопасного алгоритмического сокращения или троттлинга.
-- **Риск нарушения ванильного паритета:** вероятность поломки игровых механик, конечных автоматов AI или совместимости с модами.
+Candidate hotspots are ranked using the **Optimization Potential Index (OPI)**, an engineering metric integrating:
+- **Measured CPU Latency:** Share of the tick budget consumed by the operation.
+- **Scalability Factor:** How the operation scales as player and entity density increases ($O(N)$ vs $O(N^2)$).
+- **Optimization Feasibility:** Potential for safe algorithmic reduction or throttling.
+- **Vanilla Parity Risk:** Probability of breaking gameplay mechanics, AI state machines, or mod compatibility.
 
-$$\text{OPI} = \frac{\text{Измеренный вклад CPU} \times \text{Коэффициент масштабируемости}}{\text{Коэффициент ванильного риска} \times \text{Сложность}}$$
+$$\text{OPI} = \frac{\text{Measured CPU Share} \times \text{Scalability Factor}}{\text{Vanilla Risk Factor} \times \text{Complexity}}$$
 
 ---
 
-## 2. Матрица ранжированных серверных хотспотов
+## 2. Ranked Server Hotspot Matrix
 
-| Ранг | Подсистема / Операция | Исходный класс и метод | Измеренная стоимость / вызов | Суммарное время в 50-секундном бенчмарке | Относительный вклад сущностей | Потенциал оптимизации | Коэффициент риска | Оценка OPI |
+| Rank | Subsystem / Operation | Source Class & Method | Measured Cost / Call | Total Time in 50s Benchmark | Relative Entity Share | Optimization Potential | Risk Factor | OPI Score |
 |---|---|---|---|---|---|---|---|---|
-| **#1** | **Мозг и сенсорная сеть жителя** | `Villager.customServerAiStep` `Brain.tick()` | **$29,500 \text{ нс}$** | **$1,200 \text{ мс}$** (40 жителей) | **$72.1\%$** смешанной фермы | **ЭКСТРЕМАЛЬНЫЙ** (снижение на 50–70%) | НИЗКИЙ (с защитой расписания) | **9.6 / 10** |
-| **#2** | **Пространственный запрос AABB в `pushEntities`**| `LivingEntity.pushEntities` `Level.getEntities()` | **$1,826 \text{ нс}$** | **$430 \text{ мс}$** (250 коров) | **$59.4\%$** плотного загона | **ВЫСОКИЙ** (снижение на 20–30%) | НИЗКИЙ (кэширование неподвижных) | **8.1 / 10** |
-| **#3** | **Churn PathNavigation в замкнутом загоне** | `PathNavigation.tick` `PathFinder.findPath` | **$8,500 \text{ нс}$** | $\approx 140 \text{ мс}$ (активные стада) | **$8.4\%$** блуждающих стад | **УМЕРЕННЫЙ** (снижение на 10–15%) | СРЕДНИЙ (риск побега через забор)| **5.8 / 10** |
-| **#4** | **Цикл стартовых условий `GoalSelector`** | `GoalSelector.tick` `WrappedGoal.canUse` | **$550 \text{ нс}$** | $\approx 95 \text{ мс}$ (активные стада) | **$5.7\%$** активных мобов | **НИЗКИЙ** (снижение на 5–8%) | СРЕДНИЙ (задержка AI-целей) | **4.2 / 10** |
-| **#5** | **Аллокации `ArrayList` в broadphase**| `Level.getEntities()` | $\approx 40 \text{ Б/вызов}$ | Косвенные паузы GC | **$2.5\%$** (через churn eden GC) | **НИЗКИЙ** (микрооптимизация) | НИЗКИЙ (thread-local пул) | **3.0 / 10** |
+| **#1** | **Villager Brain & Sensor Network** | `Villager.customServerAiStep` `Brain.tick()` | **$29,500 \text{ ns}$** | **$1,200 \text{ ms}$** (40 Villagers) | **$72.1\%$** of mixed farm | **EXTREME** (50–70% reduction) | LOW (with schedule protection) | **9.6 / 10** |
+| **#2** | **`pushEntities` AABB Spatial Query** | `LivingEntity.pushEntities` `Level.getEntities()` | **$1,826 \text{ ns}$** | **$430 \text{ ms}$** (250 Cows) | **$59.4\%$** of dense pen | **HIGH** (20–30% reduction) | LOW (stationary caching) | **8.1 / 10** |
+| **#3** | **Confined-Pen `PathNavigation` Churn** | `PathNavigation.tick` `PathFinder.findPath` | **$8,500 \text{ ns}$** | $\approx 140 \text{ ms}$ (Active herds) | **$8.4\%$** of wandering herds | **MODERATE** (10–15% reduction) | MEDIUM (fence escape risk)| **5.8 / 10** |
+| **#4** | **`GoalSelector` Start Condition Loop** | `GoalSelector.tick` `WrappedGoal.canUse` | **$550 \text{ ns}$** | $\approx 95 \text{ ms}$ (Active herds) | **$5.7\%$** of active mobs | **LOW** (5–8% reduction) | MEDIUM (AI target delay) | **4.2 / 10** |
+| **#5** | **Broadphase `ArrayList` Allocations**| `Level.getEntities()` | $\approx 40 \text{ B/call}$ | Indirect GC pauses | **$2.5\%$** (via eden GC churn) | **LOW** (micro-optimization) | LOW (thread-local pooling) | **3.0 / 10** |
 
 ---
 
-## 3. Глубокий анализ топ-3 хотспотов
+## 3. Deep-Dive Analysis of Top 3 Hotspots
 
-### Ранг 1: Мозг жителя, сенсоры и сеть POI (OPI: 9.6 / 10)
-- **Расположение в исходниках:** `net.minecraft.world.entity.npc.Villager.customServerAiStep()` -> `net.minecraft.world.entity.ai.Brain.tick()`
-- **Частота вызовов:** 20 Гц (каждый серверный тик).
-- **Эмпирически измеренная задержка:** $29,000 - 30,000 \text{ нс}$ на жителя за тик.
-- **Почему доминирует:**
-  В сценарии B 40 жителей в одиночку потребили **$1,200 \text{ мс}$ процессорного времени**, тогда как 160 пассивных животных вместе потребили лишь $189.4 \text{ мс}$. 
-  40 жителей обеспечили **$72.1\%$ всех вычислений CPU на сущностях**!
-  Каждый житель запускает до 8 непрерывных сенсоров, опрашивающих окружающие чанки на предмет рабочих станций, кроватей и враждебных мобов.
-- **Почему не затронуто:**
-  Жители были внесены в чёрный список в фазе 7.1, чтобы гарантировать отсутствие регрессий в торговле, расписаниях отдыха и спавне железных големов. В результате ни одна оптимизация до сих пор не касалась этого массивного вычислительного стока.
-- **Стратегия оптимизации:**
-  Реализовать **адаптивный троттлинг сенсоров и расписания жителей**. Когда житель простаивает (например, отдыхает в кровати, неподвижно стоит у рабочей станции вне рабочих часов или заперт в торговой точке), частоты сенсоров можно безопасно снизить с 20 Гц до 1 Гц или 2 Гц без влияния на кулдауны торговли, распространение сплетен или реакции паники.
-
----
-
-### Ранг 2: Пространственный broadphase AABB в `LivingEntity.pushEntities()` (OPI: 8.1 / 10)
-- **Расположение в исходниках:** `net.minecraft.world.entity.LivingEntity.pushEntities()`
-- **Частота вызовов:** 20 Гц для каждого неспящего моба.
-- **Эмпирически измеренная задержка:** $1,826 \text{ нс}$ на бодрствующего моба за тик.
-- **Почему это важно:**
-  В плотных загонах с животными (сценарий A), несмотря на то что фаза 7.7.2 успешно позволяет спящим коровам пропускать выполнение push, оставшиеся активные коровы (~213 коров) всё ещё тратят **$429.7 \text{ мс}$ за 50 секунд** на запросы `level().getEntities()`.
-  В пространстве 16x16 каждая сущность опрашивает срез сущностей, содержащий 250 сущностей, что приводит к $O(k^2)$ пространственных проверок.
-- **Стратегия оптимизации:**
-  **Кэширование broadphase-запросов для неподвижных сущностей.** Если бодрствующая сущность имеет нулевую скорость ($\Delta v < 0.005$) и не двигалась с прошлого тика, список смежных толкаемых сущностей можно кэшировать на 2–4 тика вместо повторного опроса срезов сущностей чанка каждые 50 мс.
+### Rank 1: Villager Brain, Sensors, and POI Network (OPI: 9.6 / 10)
+- **Source Location:** `net.minecraft.world.entity.npc.Villager.customServerAiStep()` -> `net.minecraft.world.entity.ai.Brain.tick()`
+- **Call Frequency:** 20 Hz (every server tick).
+- **Empirically Measured Latency:** $29,000 - 30,000 \text{ ns}$ per villager per tick.
+- **Why It Dominates:**
+  In Scenario B, 40 villagers alone consumed **$1,200 \text{ ms}$ of CPU time**, whereas 160 passive animals combined consumed only $189.4 \text{ ms}$. 
+  40 villagers accounted for **$72.1\%$ of all entity CPU computation**!
+  Each villager runs up to 8 continuous sensors polling surrounding chunks for workstations, beds, and hostile mobs.
+- **Why Untouched:**
+  Villagers were blocklisted in Phase 7.1 to guarantee zero regressions in trading, rest schedules, and iron golem spawning. Consequently, no optimization has touched this massive computational sink yet.
+- **Optimization Strategy:**
+  Implement **Adaptive Villager Sensor & Schedule Throttling**. When a villager is idle (e.g., resting in a bed, standing still at a workstation outside working hours, or trapped in a trading stall), sensor frequencies can be safely reduced from 20 Hz to 1 Hz or 2 Hz without affecting trade cooldowns, gossip propagation, or panic reactions.
 
 ---
 
-### Ранг 3: Churn PathNavigation в замкнутом загоне (OPI: 5.8 / 10)
-- **Расположение в исходниках:** `net.minecraft.world.entity.ai.navigation.PathNavigation.tick()`
-- **Частота вызовов:** 1–5 Гц на навигирующую сущность.
-- **Эмпирически измеренная задержка:** $5,000 - 15,000 \text{ нс}$ на пересчёт пути.
-- **Почему возникает:**
-  В небольшом загоне мобы часто выбирают цели `RandomStrollGoal`, расположенные за пределами забора. Когда `PathFinder` оценивает пункт назначения, он не находит путь, терпит неудачу и повторяет поиск пути через 20–40 тиков.
-- **Стратегия оптимизации:**
-  **Экспоненциальный backoff при неудаче достижимости / границы загона.** Если pathfinder не смог найти допустимый путь к недостижимой цели, применить экспоненциальный backoff к выбору `RandomStrollGoal`.
+### Rank 2: AABB Spatial Broadphase in `LivingEntity.pushEntities()` (OPI: 8.1 / 10)
+- **Source Location:** `net.minecraft.world.entity.LivingEntity.pushEntities()`
+- **Call Frequency:** 20 Hz for every non-sleeping mob.
+- **Empirically Measured Latency:** $1,826 \text{ ns}$ per awake mob per tick.
+- **Why It Matters:**
+  In dense animal pens (Scenario A), even though Phase 7.7.2 successfully allows sleeping cows to skip push execution, the remaining active cows (~213 cows) still spend **$429.7 \text{ ms}$ per 50 seconds** on `level().getEntities()` queries.
+  Within a 16x16 space, each entity queries an entity slice containing 250 entities, causing $O(k^2)$ spatial checks.
+- **Optimization Strategy:**
+  **Stationary Entity Broadphase Query Caching.** If an awake entity has zero velocity ($\Delta v < 0.005$) and has not moved since the previous tick, the list of adjacent pushable entities can be cached for 2–4 ticks instead of re-polling chunk entity slices every 50 ms.
 
 ---
 
-## 4. Заключение и выбор фокуса кампании
+### Rank 3: Confined-Pen `PathNavigation` Churn (OPI: 5.8 / 10)
+- **Source Location:** `net.minecraft.world.entity.ai.navigation.PathNavigation.tick()`
+- **Call Frequency:** 1–5 Hz per navigating entity.
+- **Empirically Measured Latency:** $5,000 - 15,000 \text{ ns}$ per path recalculation.
+- **Why It Occurs:**
+  In a small pen, mobs frequently pick `RandomStrollGoal` targets located outside the fence perimeter. When `PathFinder` evaluates the destination, it fails to find a path, aborts, and retries pathfinding 20–40 ticks later.
+- **Optimization Strategy:**
+  **Reachability Failure / Fence Boundary Exponential Backoff.** If the pathfinder fails to find a valid path to an unreachable target, apply exponential backoff to `RandomStrollGoal` target selection.
 
-Ранжирование устанавливает, что **Хотспот #1: Мозг и сенсорная сеть жителя** является единственной целью оптимизации с наибольшей ценностью, доступной в серверном движке Minecraft:
-- Он потребляет **$72.1\%$ процессорного времени на сущностях** в смешанных населённых средах.
-- Он в $25\times$ вычислительно дороже, чем AI пассивных животных.
-- Он напрямую решает жалобы игроков на производительность в выживальческих деревнях, торговых залах и железных фермах.
+---
 
-Мы выбираем **Хотспот #1: Адаптивный троттлинг мозга и сенсоров жителей** для глубокого исследования исходников в подфазе 7.9.3.
+## 4. Conclusion & Campaign Focus Selection
+
+The ranking establishes that **Hotspot #1: Villager Brain & Sensor Network** is the single highest-value optimization target available in the Minecraft server engine:
+- It consumes **$72.1\%$ of entity CPU time** in mixed populated environments.
+- It is $25\times$ more computationally expensive than passive animal AI.
+- It directly addresses player performance complaints in survival villages, trading halls, and iron farms.
+
+We select **Hotspot #1: Adaptive Villager Brain & Sensor Throttling** for deep source research in Phase 7.9.3.

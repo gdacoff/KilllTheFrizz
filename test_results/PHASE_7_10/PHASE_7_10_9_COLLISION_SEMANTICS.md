@@ -1,14 +1,14 @@
-# Фаза 7.10.9.2 — Аудит семантики коллизий и скучивания
+# Phase 7.10.9.2 — Collision & Cramming Semantics Audit
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Источник дизассемблирования:** `neoforge-21.1.265.jar` -> `net.minecraft.world.entity.LivingEntity`  
+**Disassembly Source:** `neoforge-21.1.265.jar` -> `net.minecraft.world.entity.LivingEntity`  
 
 ---
 
-## 1. Дизассемблирование ванильного `LivingEntity.pushEntities()`
+## 1. Disassembly of Vanilla `LivingEntity.pushEntities()`
 
-Декомпиляция байткода Mojang 1.21.1 (`javap -c -p`) раскрывает точную структуру `pushEntities()`:
+Bytecode decompilation of Mojang 1.21.1 (`javap -c -p`) reveals the exact structure of `pushEntities()`:
 
 ```text
 protected void pushEntities():
@@ -32,19 +32,19 @@ protected void pushEntities():
      - Return
 ```
 
-### Пропускаемые операции при троттлинге:
-Когда `LivingEntityMixin.ktf$onPushEntitiesHead` отменяет `pushEntities()` на нечётном тике фазы:
-1. Пространственный запрос `Level.getEntities(...)` пропускается (устраняется обход секций broadphase и аллокация `new ArrayList`).
-2. Проверка скучивания пропускается на данном конкретном тике.
-3. Исходящие вызовы `doPush(e)` пропускаются на данном конкретном тике.
+### Skipped Operations Under Throttling:
+When `LivingEntityMixin.ktf$onPushEntitiesHead` cancels `pushEntities()` on an off-phase tick:
+1. The spatial query `Level.getEntities(...)` is skipped (eliminating broadphase section traversal and `new ArrayList` allocation).
+2. The cramming check is skipped on that specific tick.
+3. Outgoing `doPush(e)` calls are skipped on that specific tick.
 
 ---
 
-## 2. Анализ поведения скучивания сущностей
+## 2. Entity Cramming Behavior Analysis
 
-### 2.1 Ванильный механизм скучивания
-Критическое наблюдение, выявленное при инспекции байткода: **ванильный Minecraft НЕ выполняет проверки скучивания детерминированно каждый тик**. 
-Строка 106 в байткоде:
+### 2.1 Vanilla Cramming Mechanism
+A critical finding revealed by bytecode inspection: **vanilla Minecraft does NOT run cramming checks deterministically every tick**.
+Bytecode line 106:
 ```text
 101: aload_0
 102: getfield      #802    // Field random:Lnet/minecraft/util/RandomSource;
@@ -52,31 +52,31 @@ protected void pushEntities():
 106: invokeinterface #1209 // Method RandomSource.nextInt:(I)I
 111: ifne          182     // Branch to skip cramming if random != 0
 ```
-В ванилле урон от скучивания имеет **вероятность $25\%$ на тик сущности ($P = 0.25$)**.
-Ожидаемое время между оценками скучивания для данной сущности в ванилле составляет:
+In vanilla, cramming damage has a **$25\%$ probability per entity tick ($P = 0.25$)**.
+The expected interval between cramming evaluations for a given entity in vanilla is:
 $$\mathbb{E}[\text{Ticks}] = \frac{1}{P} = 4\text{ ticks} \quad (200\text{ ms})$$
 
-### 2.2 Скучивание под `CollisionThrottler` (пресет SAFE)
-Под `CollisionThrottler` сущность выполняет `pushEntities()` на чередующихся тиках ($50\%$ тиков).
-При выполнении она сохраняет ванильную проверку $P = 0.25$:
+### 2.2 Cramming Under `CollisionThrottler` (SAFE Preset)
+Under `CollisionThrottler`, an entity executes `pushEntities()` on alternating ticks ($50\%$ of ticks).
+When it runs, it preserves the vanilla $P = 0.25$ check:
 $$\mathbb{E}[\text{Ticks}_{\text{SAFE}}] = \frac{2}{P} = 8\text{ ticks} \quad (400\text{ ms})$$
 
-### 2.3 Агрегатная динамика удушения стада
-В плотном загоне, содержащем $N$ сущностей, где $N > 24$:
-- На каждом тике $t$ приблизительно $N / 2$ сущностей выполняют оценку коллизий.
-- Ожидаемое число сущностей, выполняющих оценку урона от скучивания за серверный тик:
+### 2.3 Aggregate Herd Suffocation Dynamics
+In a dense pen containing $N$ entities where $N > 24$:
+- On every tick $t$, approximately $N / 2$ entities perform collision evaluation.
+- Expected number of entities evaluating cramming damage per server tick:
   $$\mathbb{E}[\text{Cramming Evaluations/Tick}] = \frac{N}{2} \times 0.25 = \frac{N}{8}$$
-- Для начальной популяции $N = 35$ коров:
+- For an initial population of $N = 35$ cows:
   $$\mathbb{E}[\text{Evaluations/Tick}] = \frac{35}{8} \approx 4.375\text{ checks/tick} \quad (87.5\text{ checks/second})$$
-- Каждая проверка наносит $6.0\text{ HP}$ урона корове ($10.0\text{ HP}$ максимального здоровья), убивая корову за 2 попадания.
-- **Эмпирическая валидация:** В тесте 3 фазы 7.10.6 35 коров в блоке 1x1 стабилизировались ровно до **24 коров в течение 3.0 секунд**, что доказывает, что `maxEntityCramming = 24` остаётся полностью принудительно применяемым без неконтролируемого роста стада.
+- Each check deals $6.0\text{ HP}$ damage to a cow ($10.0\text{ HP}$ max health), killing a cow in 2 hits.
+- **Empirical Validation:** In Phase 7.10.6 Test 3, 35 cows in a 1x1 block stabilized at exactly **24 cows within 3.0 seconds**, proving that `maxEntityCramming = 24` remains fully enforced without runaway herd growth.
 
 ---
 
-## 3. Механика взаимного разделения мобов
+## 3. Mutual Mob Separation Mechanics
 
-### 3.1 Ванильная физика `Entity.push(Entity other)`
-В Minecraft импульсы разделения вычисляются симметрично:
+### 3.1 Vanilla `Entity.push(Entity other)` Physics
+In Minecraft, separation impulses are computed symmetrically:
 ```java
 double d0 = other.getX() - this.getX();
 double d1 = other.getZ() - this.getZ();
@@ -92,27 +92,27 @@ if (d2 >= 0.01F) { // Singularity guard
     if (!other.isPassenger() && !other.isVehicle()) other.push(d0, 0.0, d1);
 }
 ```
-**Ключевой инвариант:** Одиночный вызов `Entity.push` применяет импульс разделения к **обеим** сущностям одновременно ($\vec{v}_{\text{this}} \gets \vec{v}_{\text{this}} - \vec{\Delta}$ и $\vec{v}_{\text{other}} \gets \vec{v}_{\text{other}} + \vec{\Delta}$).
+**Key Invariant:** A single `Entity.push` invocation applies the separation impulse to **both** entities simultaneously ($\vec{v}_{\text{this}} \gets \vec{v}_{\text{this}} - \vec{\Delta}$ and $\vec{v}_{\text{other}} \gets \vec{v}_{\text{other}} + \vec{\Delta}$).
 
-### 3.2 Чередующаяся парная динамика
-Рассмотрим две сущности $A$ и $B$, пересекающиеся в загоне ($A$ имеет чётный ID, $B$ — нечётный):
-- **Тик 0 (чётный):** Сущность $A$ выполняет `pushEntities()`, запрашивает broadphase, находит $B$ и выполняет `push(B)`. Это сообщает $-\vec{\Delta}$ сущности $A$ и $+\vec{\Delta}$ сущности $B$. Сущность $B$ пропускает `pushEntities()`. Обе сущности разделяются.
-- **Тик 1 (нечётный):** Сущность $B$ выполняет `pushEntities()`, запрашивает broadphase, находит $A$ и выполняет `push(A)`. Это сообщает $-\vec{\Delta}$ сущности $B$ и $+\vec{\Delta}$ сущности $A$. Сущность $A$ пропускает `pushEntities()`. Обе сущности разделяются.
-- **Результат:** Пара испытывает импульсы разделения на **$100\%$ тиков**, при этом накладные расходы на пространственные запросы сокращаются на **$50\%$**.
-- **Эмпирическое доказательство:** В тесте 2 фазы 7.10.6 перекрывающиеся коровы разошлись до $1.668\text{ m}$ за 30 тиков (порог $> 0.4\text{ m}$).
+### 3.2 Alternating Pairwise Dynamics
+Consider two entities $A$ and $B$ overlapping in a pen ($A$ has an even ID, $B$ has an odd ID):
+- **Tick 0 (even):** Entity $A$ executes `pushEntities()`, queries broadphase, finds $B$, and invokes `push(B)`. This imparts $-\vec{\Delta}$ to $A$ and $+\vec{\Delta}$ to $B$. Entity $B$ skips `pushEntities()`. Both entities separate.
+- **Tick 1 (odd):** Entity $B$ executes `pushEntities()`, queries broadphase, finds $A$, and invokes `push(A)`. This imparts $-\vec{\Delta}$ to $B$ and $+\vec{\Delta}$ to $A$. Entity $A$ skips `pushEntities()`. Both entities separate.
+- **Outcome:** The pair experiences separation impulses on **$100\%$ of ticks**, while spatial query overhead is halved by **$50\%$**.
+- **Empirical Evidence:** In Phase 7.10.6 Test 2, overlapping cows separated to $1.668\text{ m}$ within 30 ticks (threshold $> 0.4\text{ m}$).
 
 ---
 
-## 4. Границы быстрого пути и защита совместимости
+## 4. Fast-Path Boundaries & Compatibility Protection
 
-Троттлер гарантирует ванильное поведение 20 Гц во всех критичных для геймплея взаимодействиях:
+The throttler guarantees vanilla 20 Hz behavior across all gameplay-critical interactions:
 
-| Предикат | Назначение | Задержка / Инвариант |
+| Predicate | Purpose | Latency / Invariant |
 |:---|:---|:---:|
-| `hasNearbyAlivePlayer(x, y, z, 6.0)` | Толкание игроком мобов | 0 тиков задержки (немедленно 20 Гц) |
-| `hurtTime > 0` | Боевой отброс / попадания стрел | 0 тиков задержки |
-| `isOnFire()` | Урон от огня и панический бег | 0 тиков задержки |
-| `horizontalDistanceSqr() > 0.04` | Ходьба, падение, взрыв | 0 тиков задержки ($> 0.20\text{ blocks/tick}$) |
-| `isPassenger() \|\| isVehicle()` | Лодки, вагонетки, сёдла | 0 тиков задержки |
-| `mob.isLeashed()` | Натяжение поводка и пасфайндинг | 0 тиков задержки |
-| `catch (Throwable t)` | Fail-open резерв | По умолчанию ванильные 20 Гц при ошибке |
+| `hasNearbyAlivePlayer(x, y, z, 6.0)` | Player pushing mobs | 0-tick delay (immediate 20 Hz) |
+| `hurtTime > 0` | Combat knockback / arrow hits | 0-tick delay |
+| `isOnFire()` | Fire damage & panic fleeing | 0-tick delay |
+| `horizontalDistanceSqr() > 0.04` | Walking, falling, explosions | 0-tick delay ($> 0.20\text{ blocks/tick}$) |
+| `isPassenger() \|\| isVehicle()` | Boats, minecarts, saddles | 0-tick delay |
+| `mob.isLeashed()` | Leash tension & pathfinding | 0-tick delay |
+| `catch (Throwable t)` | Fail-open fallback | Defaults to vanilla 20 Hz on error |

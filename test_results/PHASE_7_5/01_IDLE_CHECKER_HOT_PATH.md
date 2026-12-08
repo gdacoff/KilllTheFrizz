@@ -1,15 +1,15 @@
-# Аудит 1: Горячий путь IdleChecker и последовательность выполнения
+# Audit 1: IdleChecker Hot Path and Execution Sequence
 
-**Модуль:** `io.github.gdacoff.killthefrizz.sleeping.IdleChecker`  
-**Класс вызова:** `MobMixin.java` (`HEAD` метода `Mob.serverAiStep()`)  
-**Частота вызова:** 20 раз в секунду на каждого моба в мире.  
-**Режим аудита:** READ-ONLY.  
+**Module:** `io.github.gdacoff.killthefrizz.sleeping.IdleChecker`  
+**Caller Class:** `MobMixin.java` (`HEAD` of `Mob.serverAiStep()`)  
+**Call Frequency:** 20 times per second per mob in the world.  
+**Audit Mode:** READ-ONLY.  
 
 ---
 
-## 1. Точная последовательность выполнения `IdleChecker.shouldSleep()`
+## 1. Exact Execution Sequence of `IdleChecker.shouldSleep()`
 
-При каждом вызове `Mob.serverAiStep()` в текущей реализации Phase 7.1 выполняется следующая цепочка:
+On every call to `Mob.serverAiStep()` in the current Phase 7.1 implementation, the following chain executes:
 
 ```mermaid
 flowchart TD
@@ -26,9 +26,9 @@ flowchart TD
     C10 --> C11["11. Heartbeat check (tickCount + id % heartbeat == 0)"]
     
     C11 --> EvalCheck{"wasSleeping && !isEvalTick?"}
-    EvalCheck -->|ДА (Спящий моб, не 20-й тик)| FastReturn["CURRENT_TICK_SLEEPING.incrementAndGet()\nreturn true;"]
+    EvalCheck -->|YES (Sleeping mob, not 20th tick)| FastReturn["CURRENT_TICK_SLEEPING.incrementAndGet()\nreturn true;"]
     
-    EvalCheck -->|НЕТ: wasSleeping == false ИЛИ isEvalTick| Stage4["4. EXPENSIVE EVALUATION"]
+    EvalCheck -->|NO: wasSleeping == false OR isEvalTick| Stage4["4. EXPENSIVE EVALUATION"]
     Stage4 --> S1["hasNearbyAlivePlayer(sleepRadius)"]
     S1 --> S2["instanceof TamableAnimal && isTame()"]
     S2 --> S3["instanceof Animal && isInLove()"]
@@ -41,34 +41,34 @@ flowchart TD
 
 ---
 
-## 2. Анализ операций и предполагаемая стоимость
+## 2. Operation Analysis and Estimated Cost
 
-| № | Операция / Проверка | Частота выполнения | Предполагаемая стоимость | Возможность кэширования | Риски и дефекты текущей реализации |
+| # | Operation / Check | Execution Frequency | Estimated Cost | Cacheable | Risks and Defects of Current Implementation |
 |---|---|---|---|---|---|
-| 1 | `KtfConfig.getEffectiveCommon().enabled()` | Каждый вызов (100%) | ~1–2 ns | Да (локальная ссылка) | Чтение volatile-поля конфига. Незначительный оверхед. |
-| 2 | `isForceAwake(mob)` | Каждый вызов (100%) | **~25–45 ns** | **Да (в сущность)** | **Вызов `mob.getUUID()`, хеширование UUID, поиск в `ConcurrentHashMap`. Аллокация боксинга.** |
-| 3 | `mob.hurtTime > 0 || mob.isOnFire()` | Каждый вызов (100%) | ~1–2 ns | Нет (динамическое) | Прямое чтение примитивных полей. Оптимально. |
-| 4 | `mob.getTarget() != null` | Каждый вызов (100%) | ~1–2 ns | Нет (динамическое) | Чтение ссылки. Оптимально. |
-| 5 | `!mob.onGround() || mob.isFallFlying()` | Каждый вызов (100%) | ~2–4 ns | Нет (динамическое) | Чтение флагов сущности. Оптимально. |
-| 6 | `mob.isInWater() || mob.isInLava()` | Каждый вызов (100%) | ~4–8 ns | Нет (динамическое) | Проверка битовых масок тегов жидкостей. Быстро. |
-| 7 | `getDeltaMovement().horizontalDistanceSqr()` | Каждый вызов (100%) | ~3–5 ns | Нет (динамическое) | `Vec3` уже создан в физике тика; вычисление $x^2 + z^2$. |
-| 8 | `isPassenger() || isVehicle() || isLeashed()` | Каждый вызов (100%) | ~3–5 ns | Нет (динамическое) | Проверка ссылок на транспорт/пассажиров. Быстро. |
-| 9 | `!mob.getActiveEffects().isEmpty()` | Каждый вызов (100%) | ~4–8 ns | Нет (динамическое) | `getActiveEffects()` возвращает `this.activeEffects.values()`. Создаётся Collection view. Лучше проверять `getActiveEffectsMap().isEmpty()`. |
-| 10 | `!mob.getNavigation().isDone()` | Каждый вызов (100%) | ~2–4 ns | Нет (динамическое) | Проверка `path == null || path.isDone()`. Оптимально. |
-| 11 | `heartbeatTicks` остаток от деления | Каждый вызов (100%) | ~2–3 ns | Нет | Арифметика `Math.floorMod(long, long)`. Оптимально. |
-| **12** | **Интервальный выход `wasSleeping && !isEvalTick`** | Каждый вызов (100%) | ~2 ns | - | **КРИТИЧЕСКИЙ ДЕФЕКТ ЛОГИКИ (см. п. 3).** |
-| 13 | `hasNearbyAlivePlayer(sleepRadius)` | **100% тиков для всех бодрствующих мобов** | **~80–250 ns** | **Да (интервал)** | **Поиск по списку игроков мира. Для бодрствующих мобов вызывается КАЖДЫЙ ТИК!** |
-| 14 | `TamableAnimal`, `Animal`, `Baby` | На eval-тиках или бодрствующих | ~2–4 ns | Частично | `instanceof` проверки. Быстро. |
-| 15 | `BuiltInRegistries.ENTITY_TYPE.getKey()` | На eval-тиках или бодрствующих | ~15–30 ns | **Да (IdentityMap)** | Поиск в реестре `ResourceLocation`. |
-| 16 | `id.toString()` | На eval-тиках или бодрствующих | **~40–80 ns** | **Да (статически)** | **Аллокация новой строки `new String()` в куче каждый тик для бодрствующих мобов!** |
-| 17 | `entityBlacklistSet().contains(idStr)` | На eval-тиках или бодрствующих | ~15–25 ns | **Да (IdentityMap)** | Хеширование строки и поиск в HashSet. |
-| 18 | `KtfStats.recordRejection()` | При каждом возврате `false` | **~10–20 ns** | **Только в DEBUG** | **Атомарная блокировка шины CPU `AtomicLong.incrementAndGet()` при каждом отказе.** |
+| 1 | `KtfConfig.getEffectiveCommon().enabled()` | Every call (100%) | ~1–2 ns | Yes (local reference) | Volatile config field read. Negligible overhead. |
+| 2 | `isForceAwake(mob)` | Every call (100%) | **~25–45 ns** | **Yes (on entity)** | **`mob.getUUID()` call, UUID hashing, `ConcurrentHashMap` lookup. Boxing allocation.** |
+| 3 | `mob.hurtTime > 0 || mob.isOnFire()` | Every call (100%) | ~1–2 ns | No (dynamic) | Direct primitive field reads. Optimal. |
+| 4 | `mob.getTarget() != null` | Every call (100%) | ~1–2 ns | No (dynamic) | Reference read. Optimal. |
+| 5 | `!mob.onGround() || mob.isFallFlying()` | Every call (100%) | ~2–4 ns | No (dynamic) | Entity flag reads. Optimal. |
+| 6 | `mob.isInWater() || mob.isInLava()` | Every call (100%) | ~4–8 ns | No (dynamic) | Fluid tag bitmask checks. Fast. |
+| 7 | `getDeltaMovement().horizontalDistanceSqr()` | Every call (100%) | ~3–5 ns | No (dynamic) | `Vec3` already created in tick physics; computes $x^2 + z^2$. |
+| 8 | `isPassenger() || isVehicle() || isLeashed()` | Every call (100%) | ~3–5 ns | No (dynamic) | Vehicle/passenger reference checks. Fast. |
+| 9 | `!mob.getActiveEffects().isEmpty()` | Every call (100%) | ~4–8 ns | No (dynamic) | `getActiveEffects()` returns `this.activeEffects.values()`. Creates a Collection view. Better to check `getActiveEffectsMap().isEmpty()`. |
+| 10 | `!mob.getNavigation().isDone()` | Every call (100%) | ~2–4 ns | No (dynamic) | Checks `path == null || path.isDone()`. Optimal. |
+| 11 | `heartbeatTicks` modulo remainder | Every call (100%) | ~2–3 ns | No | `Math.floorMod(long, long)` arithmetic. Optimal. |
+| **12** | **Interval exit `wasSleeping && !isEvalTick`** | Every call (100%) | ~2 ns | - | **CRITICAL LOGIC DEFECT (see section 3).** |
+| 13 | `hasNearbyAlivePlayer(sleepRadius)` | **100% of ticks for all awake mobs** | **~80–250 ns** | **Yes (interval)** | **Iterates over world player list. Called EVERY TICK for awake mobs!** |
+| 14 | `TamableAnimal`, `Animal`, `Baby` | On eval ticks or awake mobs | ~2–4 ns | Partially | `instanceof` checks. Fast. |
+| 15 | `BuiltInRegistries.ENTITY_TYPE.getKey()` | On eval ticks or awake mobs | ~15–30 ns | **Yes (IdentityMap)** | Registry lookup for `ResourceLocation`. |
+| 16 | `id.toString()` | On eval ticks or awake mobs | **~40–80 ns** | **Yes (statically)** | **Allocates a new `new String()` on the heap every tick for awake mobs!** |
+| 17 | `entityBlacklistSet().contains(idStr)` | On eval ticks or awake mobs | ~15–25 ns | **Yes (IdentityMap)** | String hashing and `HashSet` lookup. |
+| 18 | `KtfStats.recordRejection()` | On every `return false` | **~10–20 ns** | **DEBUG only** | **Atomic CPU bus lock `AtomicLong.incrementAndGet()` on every rejection.** |
 
 ---
 
-## 3. Критический дефект: оверхед на бодрствующих мобах
+## 3. Critical Defect: Overhead on Awake Mobs
 
-В коде [`IdleChecker.java:98`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L98) содержится условие:
+In [`IdleChecker.java:98`](file:///C:/Users/gdacp/IdeaProjects/KilllTheFrizz/src/main/java/io/github/gdacoff/killthefrizz/sleeping/IdleChecker.java#L98), there is the condition:
 ```java
 if (wasSleeping && !isEvalTick) {
     KtfStats.CURRENT_TICK_SLEEPING.incrementAndGet();
@@ -76,25 +76,25 @@ if (wasSleeping && !isEvalTick) {
 }
 ```
 
-### Следствие для бодрствующих мобов:
-- Если моб **бодрствует** (`wasSleeping == false`), условие `wasSleeping && !isEvalTick` **всегда ложно**.
-- Бодрствующий моб (например, 180 коров в загоне, расталкивающих друг друга, или мобы возле игрока) **каждый тик проваливается в Stage 4**!
-- Каждый тик для каждого бодрствующего моба вызываются:
-  1. `hasNearbyAlivePlayer()` — пространственный перебор игроков.
-  2. `id.toString()` — аллокация новой строки в Java Heap.
-  3. `contains(idStr)` — поиск строки в `HashSet`.
-  4. `KtfStats.recordRejection()` — атомарный CAS `AtomicLong.incrementAndGet()`.
+### Consequence for Awake Mobs:
+- If a mob is **awake** (`wasSleeping == false`), the condition `wasSleeping && !isEvalTick` is **always false**.
+- An awake mob (for instance, 180 cows in a pen pushing one another, or mobs near a player) **falls through into Stage 4 every tick**!
+- Every tick, for every awake mob, the following are called:
+  1. `hasNearbyAlivePlayer()` — spatial scan over players.
+  2. `id.toString()` — new `String` allocation on the Java Heap.
+  3. `contains(idStr)` — string lookup in a `HashSet`.
+  4. `KtfStats.recordRejection()` — atomic CAS `AtomicLong.incrementAndGet()`.
 
-**При 200 бодрствующих мобах на сервере:**
-- 200 мобов $\times$ 20 тиков = **4,000 аллокаций строк в секунду**.
-- 4,000 проверок игроков `hasNearbyAlivePlayer()` в секунду.
-- 4,000 блокировок шины `AtomicLong` в секунду.
-- Менеджер сна тратит значительное время CPU именно на тех мобов, которых он **не может усыпить**!
+**With 200 awake mobs on a server:**
+- 200 mobs $\times$ 20 ticks = **4,000 string allocations per second**.
+- 4,000 `hasNearbyAlivePlayer()` player checks per second.
+- 4,000 `AtomicLong` bus locks per second.
+- The sleep manager spends significant CPU time specifically on the mobs it **cannot put to sleep**!
 
 ---
-## 4. Исследование редкой проверки бодрствующих мобов
+## 4. Study of Sparse Checking for Awake Mobs
 
-Предложенный паттерн:
+Proposed pattern:
 ```java
 boolean evalTick = ((mob.tickCount + mob.getId()) & 15) == 0;
 if (!wasSleeping && !evalTick) {
@@ -102,50 +102,50 @@ if (!wasSleeping && !evalTick) {
 }
 ```
 
-### Анализ по 7 контрольным вопросам:
+### Analysis Across 7 Verification Questions:
 
-1. **Где должна находиться проверка?**  
-   Строго в самом начале метода `shouldSleep()`, сразу после глобальных флагов включения мода:
-   - Если моб бодрствует и данный тик не является его персональным eval-тиком (`& 15 != 0`), метод **немедленно возвращает `false` за 1 наносекунду**.
-   - Пропускаются `isForceAwake`, проверки скорости, навигации, игроков и списков.
-2. **Какие проверки обязаны оставаться ежетиковыми?**  
-   Только проверки **пробуждения уже спящего моба** (`wasSleeping == true`):
-   - Урон (`hurtTime > 0`), огонь, появление цели (`getTarget() != null`), потеря опоры (`!onGround()`), навигация (`!navigation.isDone()`), `heartbeat`.
-   - Для бодрствующего моба эти проверки не нужны — он и так уже бодрствует!
-3. **Создаёт ли это задержку засыпания?**  
-   Да, задержка составит от 0 до 15 тиков (в среднем 8 тиков / 0.4 секунды).  
-   *Оценка влияния:* **Исключительно положительная**. Моб не должен засыпать мгновенно в первую же миллисекунду остановки. Задержка в 0.4 сек действует как естественный фильтр переходных процессов.
-4. **Не нарушает ли обработку урона, навигации и импульсов?**  
-   **Нет!** Возврат `false` означает, что `Mob.serverAiStep()` **не отменяется**. Моб исполняет полноценный ванильный AI-тик, обрабатывает урон, цели, движение и навигацию без малейших задержек.
-5. **Не пропускает ли важные события?**  
-   Нет. Единственное, что откладывается — это момент перехода из бодрствования в сон. Все события мира (урон, взрывы, взаимодействие) обрабатываются штатным кодом Minecraft.
-6. **Взаимодействие с `ktf$wasSleeping`:**  
-   Поле `ktf$wasSleeping` остаётся `false` на протяжении 15 не-eval тиков. На 16-й тик (`evalTick == true`) запускается полная проверка пригодности. Если все условия соблюдены, моб переходит в `ktf$wasSleeping = true`.
-7. **Поведение на разных типах мобов:**  
-   Сдвиг по `mob.getId()` равномерно размазывает 16-тиковый цикл по тикам сервера: ровно $1/16$ часть популяции проверяется на пригодность ко сну в каждом тике.
+1. **Where should the check be placed?**  
+   Strictly at the very beginning of `shouldSleep()`, immediately after the global mod-enabled flags:
+   - If the mob is awake and this tick is not its personal eval tick (`& 15 != 0`), the method **immediately returns `false` in 1 nanosecond**.
+   - `isForceAwake`, velocity checks, navigation, players, and lists are all skipped.
+2. **Which checks must remain per-tick?**  
+   Only checks for **waking an already sleeping mob** (`wasSleeping == true`):
+   - Damage (`hurtTime > 0`), fire, acquiring a target (`getTarget() != null`), losing ground support (`!onGround()`), navigation (`!navigation.isDone()`), `heartbeat`.
+   - For an awake mob, these checks are unnecessary — it is already awake!
+3. **Does this introduce a sleep-entry delay?**  
+   Yes, the delay will be between 0 and 15 ticks (on average 8 ticks / 0.4 seconds).  
+   *Impact assessment:* **Exclusively positive**. A mob should not fall asleep instantaneously on the very first millisecond it stops. A 0.4s delay acts as a natural transient filter.
+4. **Does it break damage handling, navigation, or impulses?**  
+   **No!** Returning `false` means `Mob.serverAiStep()` is **not cancelled**. The mob runs a full vanilla AI tick, handling damage, targets, movement, and navigation without the slightest delay.
+5. **Does it miss any important events?**  
+   No. The only thing deferred is the moment of transition from awake to sleeping. All world events (damage, explosions, interactions) are processed by standard Minecraft code.
+6. **Interaction with `ktf$wasSleeping`:**  
+   The `ktf$wasSleeping` field stays `false` across the 15 non-eval ticks. On the 16th tick (`evalTick == true`), the full eligibility check runs. If all conditions are met, the mob transitions to `ktf$wasSleeping = true`.
+7. **Behavior across different mob types:**  
+   Offsetting by `mob.getId()` evenly spreads the 16-tick cycle across server ticks: exactly $1/16$ of the population is checked for sleep eligibility on each tick.
 
-### Проект безопасной реализации (Архитектурный шаблон Phase 8):
+### Safe Implementation Design (Phase 8 Architectural Pattern):
 ```java
 public static boolean shouldSleep(Mob mob, boolean wasSleeping) {
-    // 1. Быстрый фильтр бодрствующих мобов (93.75% вызовов отсекаются за 1 такт CPU)
+    // 1. Fast filter for awake mobs (93.75% of calls cut off in 1 CPU cycle)
     if (!wasSleeping && ((mob.tickCount + mob.getId()) & 15) != 0) {
         return false;
     }
     
-    // 2. Для спящих мобов — ежетиковые быстрые проверки пробуждения
+    // 2. For sleeping mobs — per-tick fast wake checks
     if (wasSleeping) {
         if (mob.hurtTime > 0 || mob.isOnFire() || mob.getTarget() != null 
             || !mob.onGround() || !mob.getNavigation().isDone()) {
             return false;
         }
-        // Интервальный пропуск для спящих
+        // Interval skip for sleeping mobs
         if (((mob.tickCount + mob.getId()) & 15) != 0) {
             return true;
         }
     }
     
-    // 3. Полная оценка (вызывается только 1 раз в 16 тиков)
+    // 3. Full evaluation (called only once every 16 ticks)
     return evaluateFullSleepConditions(mob);
 }
 ```
-**Эффект:** Снижение процессорного времени `IdleChecker` на бодрствующих мобах на **~90%**.
+**Effect:** Reduces `IdleChecker` CPU time on awake mobs by **~90%**.

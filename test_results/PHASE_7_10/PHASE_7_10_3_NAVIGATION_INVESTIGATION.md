@@ -1,26 +1,26 @@
-# Фаза 7.10.3 — Исследование навигации и поиска пути у пассивных мобов
+# Phase 7.10.3 — Investigation of Passive Mob Navigation & Pathfinding
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Целевые подсистемы:** `PathNavigation`, `WaterAvoidingRandomStrollGoal`, `DefaultRandomPos`, `GoalSelector`  
+**Target Subsystems:** `PathNavigation`, `WaterAvoidingRandomStrollGoal`, `DefaultRandomPos`, `GoalSelector`  
 
 ---
 
-## 1. Краткое резюме
+## 1. Executive Summary
 
-В фазе 7.10.3 оценивалось, является ли навигация пассивных мобов и поиск пути при случайном блуждании первичным узким местом сервера в плотных или замкнутых средах.
+Phase 7.10.3 evaluated whether passive mob navigation and random-stroll pathfinding constitute a primary server bottleneck in dense or enclosed environments.
 
-### Вердикт исследования:
-**Навигация представляет собой вторичную нагрузку низкой интенсивности по сравнению с broadphase-обработкой коллизий.**
-- Измеренное время `serverAiStep` для 250 коров на протяжении 150 тиков: **41.9 мс** (в среднем 1,123 нс на вызов).
-- Измеренное время `pushEntities` для тех же самых 250 коров: **97.7 мс** (в среднем 2,623 нс на вызов).
-- `pushEntities()` **в $2.33\times$ дороже**, чем `serverAiStep` (который включает навигацию, селекторы целей, управление взглядом и обновления сенсоров).
+### Investigation Verdict:
+**Navigation represents a low-intensity secondary workload compared to collision broadphase processing.**
+- Measured `serverAiStep` time for 250 cows over 150 ticks: **41.9 ms** (1,123 ns avg/call).
+- Measured `pushEntities` time for the exact same 250 cows: **97.7 ms** (2,623 ns avg/call).
+- `pushEntities()` is **$2.33\times$ more expensive** than `serverAiStep` (which includes navigation, goal selectors, look control, and sensor updates).
 
 ---
 
-## 2. Углублённый анализ механизма
+## 2. Mechanism Deep-Dive
 
-### 2.1 Жизненный цикл тика навигации (`PathNavigation.tick()`)
+### 2.1 Navigation Tick Lifecycle (`PathNavigation.tick()`)
 ```java
 public void tick() {
     this.tick++;
@@ -35,38 +35,38 @@ public void tick() {
     }
 }
 ```
-- Когда моб неподвижен (`this.isDone() == true`), `PathNavigation.tick()` просто инкрементирует `this.tick++` и завершается за $< 10$ наносекунд.
-- Поиск пути выполняется только тогда, когда `RandomStrollGoal.canUse()` возвращает успех.
+- When a mob is stationary (`this.isDone() == true`), `PathNavigation.tick()` simply increments `this.tick++` and returns in $< 10$ nanoseconds.
+- Pathfinding is only invoked when `RandomStrollGoal.canUse()` succeeds.
 
-### 2.2 Частота оценки случайного блуждания
-В `RandomStrollGoal.java`:
-- Интервал по умолчанию: `this.interval = 120` тиков (6.0 секунд).
-- Проверка условия: `this.mob.getRandom().nextInt(reducedTickDelay(this.interval)) != 0`.
-- В популяции из 250 коров на любом заданном тике:
-  $$\mathbb{E}[\text{Активных проверок блуждания}] = \frac{250}{120} \approx 2.08 \text{ мобов/тик}$$
-- При 2 случайных проверках пути за тик движок пространственного поиска пути вызывается всего $\approx 40$ раз в секунду по всему стаду из 250 мобов.
+### 2.2 Random Stroll Evaluation Cadence
+In `RandomStrollGoal.java`:
+- Default interval: `this.interval = 120` ticks (6.0 seconds).
+- Condition check: `this.mob.getRandom().nextInt(reducedTickDelay(this.interval)) != 0`.
+- Across a population of 250 cows on any given tick:
+  $$\mathbb{E}[\text{Active Stroll Checks}] = \frac{250}{120} \approx 2.08\text{ mobs/tick}$$
+- With ~2 random path evaluations per tick, the spatial pathfinder is invoked only $\approx 40$ times per second across the entire herd of 250 mobs.
 
 ---
 
-## 3. Сравнительный рейтинг затрат
+## 3. Comparative Cost Ranking
 
-| Операция | Вызовов за 150 тиков | Суммарное время | Средняя длительность | Доминирование |
+| Operation | Calls over 150 Ticks | Total Time | Average Duration | Dominance |
 |---|---|---|---|---|
-| **Broadphase коллизий (`pushEntities`)** | 37,241 вызов | **97.7 мс** | 2,623 нс | **70.0% цикла сущностей** |
-| **Полный шаг ИИ (`serverAiStep`)** | 37,241 вызов | 41.9 мс | 1,123 нс | 30.0% цикла сущностей |
-| **— из них оценка целей** | 37,241 вызов | $\approx 25.1$ мс | 674 нс | 18.0% |
-| **— из них следование по пути (`followThePath`)** | $\approx 4,200$ вызов | $\approx 12.4$ мс | 2,950 нс | 8.9% |
-| **— из них поиск нового пути (`DefaultRandomPos`)** | $\approx 312$ вызов | $\approx 4.4$ мс | 14,100 нс | 3.1% |
+| **Collision Broadphase (`pushEntities`)** | 37,241 calls | **97.7 ms** | 2,623 ns | **70.0% of entity loop** |
+| **Full AI Step (`serverAiStep`)** | 37,241 calls | 41.9 ms | 1,123 ns | 30.0% of entity loop |
+| **— of which Goal Evaluation** | 37,241 calls | $\approx 25.1\text{ ms}$ | 674 ns | 18.0% |
+| **— of which Path Following (`followThePath`)** | $\approx 4,200$ calls | $\approx 12.4\text{ ms}$ | 2,950 ns | 8.9% |
+| **— of which New Path Search (`DefaultRandomPos`)** | $\approx 312$ calls | $\approx 4.4\text{ ms}$ | 14,100 ns | 3.1% |
 
 ---
 
-## 4. Архитектурная рекомендация
+## 4. Architectural Recommendation
 
-Ограничение навигации в плотных загонах несло бы значительные игровые риски:
-- Риск нарушения панического бегства при ударе по мобам.
-- Риск нарушения приманивания едой (удержание пшеницы/семян).
-- Риск нарушения разведения животных и следования детёнышей.
+Throttling navigation in dense pens would introduce significant gameplay risks:
+- Risk of breaking panic fleeing when mobs are hit.
+- Risk of breaking food tempting (holding wheat/seeds).
+- Risk of breaking animal breeding and baby following behavior.
 
-Учитывая, что поиск пути в навигации составляет лишь **3.1% времени обработки сущностей**, оптимизация навигации дала бы минимальный выигрыш в MSPT сервера, при этом внося высокий риск аномалий ИИ.
+Given that navigation pathfinding accounts for only **3.1% of entity processing time**, optimizing navigation would yield minimal server MSPT gains while introducing a high risk of AI anomalies.
 
-**Решение:** Приоритет отдаётся **Hotspot #1 (Broadphase коллизий сущностей / оптимизация `pushEntities`)** в качестве основной цели реализации для фазы 7.10.5.
+**Decision:** Prioritize **Hotspot #1 (Entity Collision Broadphase / `pushEntities` optimization)** as the primary implementation target for Phase 7.10.5.

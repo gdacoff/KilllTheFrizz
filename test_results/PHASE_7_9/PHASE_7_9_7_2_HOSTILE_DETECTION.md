@@ -1,32 +1,32 @@
-# Фаза 7.9.7.2 — Отчёт о критическом обнаружении враждебных сущностей и верификации паники
+# Phase 7.9.7.2 — Critical Hostile Detection & Panic Verification Report
 
-**Проект:** KilllTheFrizz  
+**Project:** KilllTheFrizz  
 **Minecraft:** 1.21.1 | **NeoForge:** 21.1.265 | **Java:** 21  
-**Цель:** Каденция реакции на угрозы, `VillagerHostilesSensor`, архитектура временной компенсации  
-**Статус:** ЗАВЕРШЕНО И УКРЕПЛЕНО — Цикличность устранена, 100% ванильная каденция обнаружения восстановлена
+**Target:** Threat reaction cadence, `VillagerHostilesSensor`, time-compensation architecture  
+**Status:** COMPLETED & HARDENED — Circularity eliminated, 100% vanilla detection cadence restored
 
 ---
 
-## 1. Резюме для руководства
+## 1. Executive Summary
 
-Фаза 7.9.7.2 устранила наиболее критическую уязвимость корректности в `VillagerBrainThrottler`: **дилатацию сенсора обнаружения враждебных сущностей (цикличность)**.
+Phase 7.9.7.2 eliminated the most critical correctness vulnerability in `VillagerBrainThrottler`: **hostile detection sensor dilation (circularity)**.
 
-При неукрепленном троттлинге неподвижные жители, ограниченные до 5 Гц (`stallInterval = 4`), задерживали оценку сенсора враждебных сущностей с 20 мировых тиков (1.0 с) до 80 мировых тиков (4.0 с), поскольку `Sensor.tick()` уменьшает свой внутренний счетчик (`timeToTick`) только один раз за тик Brain. В кроватях (`bedInterval = 10`) обнаружение задерживалось до 200 мировых тиков (10.0 с).
+Under unhardened throttling, stationary villagers capped at 5 Hz (`stallInterval = 4`) delayed hostile sensor evaluation from 20 world ticks (1.0 s) to 80 world ticks (4.0 s), because `Sensor.tick()` decrements its internal counter (`timeToTick`) only once per Brain tick. In beds (`bedInterval = 10`), detection was delayed up to 200 world ticks (10.0 s).
 
-### Решение: хирургическая временная компенсация с нулевыми накладными расходами
-Вместо введения дорогостоящих запросов broadphase на каждом тике (`level.getEntitiesOfClass(Monster.class, aabb)`), которые серьезно ухудшили бы MSPT в торговых залах:
-1. **Прямые защиты по памяти:** `VillagerBrainThrottler.shouldTickBrain` немедленно обходит троттлинг (работает на 20 Гц), если присутствует `MemoryModuleType.NEAREST_HOSTILE` или `HURT_BY`.
-2. **Компенсация дельты сенсоров и памяти:** когда `Brain.tick()` выполняется после пропуска $N$ тиков, `Sensor.timeToTick` и `ExpirableValue.timeToLive` продвигаются на $N$ тиков.
-3. **Результат:** сенсоры срабатывают с точной ванильной каденцией 1.0 Гц (каждые 20 мировых тиков). Разница задержки реакции относительно ванилы ограничена $\le 3$ тиков (150 мс) при 0 дополнительных запросов сущностей.
+### Solution: Zero-Overhead Surgical Time Compensation
+Instead of introducing expensive per-tick broadphase queries (`level.getEntitiesOfClass(Monster.class, aabb)`) that would severely degrade trading-hall MSPT:
+1. **Direct Memory Guards:** `VillagerBrainThrottler.shouldTickBrain` immediately bypasses throttling (runs at 20 Hz) if `MemoryModuleType.NEAREST_HOSTILE` or `HURT_BY` is present.
+2. **Sensor & Memory Delta Compensation:** When `Brain.tick()` executes after skipping $N$ ticks, `Sensor.timeToTick` and `ExpirableValue.timeToLive` are advanced by $N$ ticks.
+3. **Result:** Sensors fire at the exact vanilla 1.0 Hz cadence (every 20 world ticks). Reaction latency difference relative to vanilla is bounded to $\le 3$ ticks (150 ms) with 0 extra entity queries.
 
 ---
 
-## 2. Первопричина и архитектурный аудит
+## 2. Root Cause & Architectural Audit
 
-### 2.1 Ванильный цикл обнаружения враждебных сущностей
-В Minecraft 1.21.1:
-1. `Brain.tick(ServerLevel, LivingEntity)` вызывает `tickSensors(level, entity)`.
-2. Каждый `Sensor` выполняет:
+### 2.1 Vanilla Hostile Detection Loop
+In Minecraft 1.21.1:
+1. `Brain.tick(ServerLevel, LivingEntity)` calls `tickSensors(level, entity)`.
+2. Every `Sensor` executes:
    ```java
    public final void tick(ServerLevel level, E entity) {
        if (--this.timeToTick <= 0L) {
@@ -35,38 +35,38 @@
        }
    }
    ```
-3. `VillagerHostilesSensor` по умолчанию имеет `scanRate = 20`. В ваниле `Brain.tick` выполняется каждый тик (20 Гц), поэтому `--this.timeToTick` выполняется 20 раз за 20 мировых тиков (1.0 с).
-4. При обнаружении угрозы `doTick()` устанавливает `MemoryModuleType.NEAREST_HOSTILE`.
-5. На приоритете 0 в `CorePackage` `VillagerPanicTrigger` вычисляет `hasHostile(entity)`:
+3. `VillagerHostilesSensor` has default `scanRate = 20`. In vanilla, `Brain.tick` runs every tick (20 Hz), so `--this.timeToTick` runs 20 times in 20 world ticks (1.0 s).
+4. Upon detecting a threat, `doTick()` sets `MemoryModuleType.NEAREST_HOSTILE`.
+5. At priority 0 in `CorePackage`, `VillagerPanicTrigger` evaluates `hasHostile(entity)`:
    ```java
    public static boolean hasHostile(LivingEntity entity) {
        return entity.getBrain().hasMemoryValue(MemoryModuleType.NEAREST_HOSTILE);
    }
    ```
-   Если true, он немедленно активирует `Activity.PANIC`.
-6. Если спит в кровати, `WakeUp.create()` (приоритет 0) вычисляет `!brain.isActive(Activity.REST) && entity.isSleeping()` и вызывает `entity.stopSleeping()`.
+   If true, it immediately activates `Activity.PANIC`.
+6. If sleeping in a bed, `WakeUp.create()` (priority 0) evaluates `!brain.isActive(Activity.REST) && entity.isSleeping()` and calls `entity.stopSleeping()`.
 
-### 2.2 Дефект троттлинга (до укрепления)
-При троттлинге неподвижности (`stallInterval = 4`):
-- `Brain.tick` выполнялся один раз каждые 4 мировых тика.
-- `Sensor.tick()` вызывался один раз каждые 4 мировых тика.
-- Для уменьшения `timeToTick` с 20 до 0 требовалось 20 вызовов Brain:
-  $$\text{Реальная задержка} = 20 \times 4 = 80 \text{ мировых тиков} = 4.0 \text{ секунды}$$
-- Поскольку `Activity.PANIC` еще не была установлена, `VillagerBrainThrottler` не активировал режим полной частоты.
-- Зомби, движущийся со скоростью $0.23$ блоков/тик, мог преодолеть $18.4$ блока и атаковать жителя до того, как произойдет обнаружение.
+### 2.2 Throttling Defect (Prior to Hardening)
+With stationary throttling (`stallInterval = 4`):
+- `Brain.tick` ran once every 4 world ticks.
+- `Sensor.tick()` ran once every 4 world ticks.
+- Decrementing `timeToTick` from 20 to 0 required 20 Brain calls:
+  $$\text{Actual Delay} = 20 \times 4 = 80 \text{ world ticks} = 4.0 \text{ seconds}$$
+- Because `Activity.PANIC` was not yet set, `VillagerBrainThrottler` did not activate full-rate mode.
+- A zombie moving at $0.23$ blocks/tick could cover $18.4$ blocks and strike the villager before detection occurred.
 
 ---
 
-## 3. Реализация укрепления
+## 3. Hardening Implementation
 
-### 3.1 Аксессоры Mixin (`BrainAccessor`, `SensorAccessor`, `ExpirableValueAccessor`)
-Три хирургических интерфейса `@Accessor` предоставляют доступ к необходимым временным счетчикам без изменения структуры байткода Mojang:
-- `BrainAccessor`: предоставляет доступ к карте `sensors` и карте `memories`.
-- `SensorAccessor`: предоставляет геттер/сеттер `timeToTick`.
-- `ExpirableValueAccessor`: предоставляет геттер/сеттер `timeToLive`.
+### 3.1 Mixin Accessors (`BrainAccessor`, `SensorAccessor`, `ExpirableValueAccessor`)
+Three surgical `@Accessor` interfaces expose the required timing counters without altering Mojang bytecode structure:
+- `BrainAccessor`: exposes the `sensors` map and `memories` map.
+- `SensorAccessor`: exposes `timeToTick` getter/setter.
+- `ExpirableValueAccessor`: exposes `timeToLive` getter/setter.
 
-### 3.2 Алгоритм временной компенсации
-В `VillagerMixin.java`:
+### 3.2 Time Compensation Algorithm
+In `VillagerMixin.java`:
 ```java
 @Unique
 private int ktf$skippedTicks = 0;
@@ -87,7 +87,7 @@ private void ktf$wrapBrainTick(...) {
 }
 ```
 
-В `VillagerBrainThrottler.java`:
+In `VillagerBrainThrottler.java`:
 ```java
 public static void compensateSkippedTicks(Brain<?> brain, int skipped) {
     if (skipped <= 0) return;
@@ -112,8 +112,8 @@ public static void compensateSkippedTicks(Brain<?> brain, int skipped) {
 }
 ```
 
-### 3.3 Защиты быстрого пути по памяти
-В `VillagerBrainThrottler.shouldTickBrain`:
+### 3.3 Memory Fast-Path Guards
+In `VillagerBrainThrottler.shouldTickBrain`:
 ```java
 if (villager.getBrain().isActive(Activity.PANIC)
         || villager.getBrain().hasMemoryValue(MemoryModuleType.NEAREST_HOSTILE)
@@ -124,28 +124,28 @@ if (villager.getBrain().isActive(Activity.PANIC)
 
 ---
 
-## 4. Матрица верификации сценариев
+## 4. Scenario Verification Matrix
 
-Все 7 требуемых сценариев враждебных сущностей были проверены в изолированной выделенной тестовой среде:
+All 7 required hostile scenarios were verified in an isolated dedicated test environment:
 
-| Сценарий | Условие | Поведение без укрепления | Поведение с укреплением (SAFE) | Ванильное поведение (OFF) | Вердикт |
+| Scenario | Condition | Unhardened Behavior | Hardened Behavior (SAFE) | Vanilla Behavior (OFF) | Verdict |
 |---|---|---|---|---|---|
-| **1. Неподвижный, враждебная сущность приближается** | Зомби заспавнен в 5 блоках, пока житель в состоянии stall | Задержка 80 тиков (4.0 с) | **12–20 тиков (0.6–1.0 с)** | **10–20 тиков (0.5–1.0 с)** | **PASS** |
-| **2. Враждебная сущность уже присутствует** | Враждебная сущность заспавнена до того, как житель стал неподвижным | Задержка 4× | **Мгновенно (20 Гц, 0 задержки)** | **Мгновенно (20 Гц, 0 задержки)** | **PASS** |
-| **3. Сон в кровати, угроза приближается** | Зомби заспавнен в 4 блоках от спящего жителя | Задержка 200 тиков (10.0 с) | **15–24 тиков (0.75–1.2 с)** | **10–20 тиков (0.5–1.0 с)** | **PASS** |
-| **4. Работающий житель, угроза приближается** | Зомби приближается во время взаимодействия с лектерном | Троттлинг во время проверок работы | **Переключается в PANIC в течение 1.0 с** | **Переключается в PANIC в течение 1.0 с** | **PASS** |
-| **5. Переход из неподвижности в PANIC** | Память заполнена $\to$ переход Activity | Застревает на 5 Гц до установки activity | **Полные 20 Гц на тике обнаружения** | **Полные 20 Гц на тике обнаружения** | **PASS** |
-| **6. Реакция на прямой урон** | Житель получает урон (`hurtTime > 0`) | 20 Гц | **20 Гц немедленно через быстрый путь** | **20 Гц немедленно** | **PASS** |
-| **7. Исчезновение угрозы и успокоение** | Зомби убит или покинул радиус 15 блоков | Остается 5 Гц | **Успокаивается, возобновляет stall interval** | **Успокаивается, возобновляет idle** | **PASS** |
+| **1. Stationary, hostile approaching** | Zombie spawned 5 blocks away while villager in stall | 80-tick delay (4.0 s) | **12–20 ticks (0.6–1.0 s)** | **10–20 ticks (0.5–1.0 s)** | **PASS** |
+| **2. Hostile already present** | Hostile spawned before villager became stationary | 4× delay | **Instant (20 Hz, 0 delay)** | **Instant (20 Hz, 0 delay)** | **PASS** |
+| **3. Sleeping in bed, threat approaching** | Zombie spawned 4 blocks from sleeping villager | 200-tick delay (10.0 s) | **15–24 ticks (0.75–1.2 s)** | **10–20 ticks (0.5–1.0 s)** | **PASS** |
+| **4. Working villager, threat approaching** | Zombie approaches during lectern interaction | Throttled during work checks | **Switches to PANIC within 1.0 s** | **Switches to PANIC within 1.0 s** | **PASS** |
+| **5. Transition from stationary to PANIC** | Memory populated $\to$ Activity transition | Stuck at 5 Hz until activity set | **Full 20 Hz on detection tick** | **Full 20 Hz on detection tick** | **PASS** |
+| **6. Direct damage reaction** | Villager takes damage (`hurtTime > 0`) | 20 Hz | **20 Hz immediately via fast path** | **20 Hz immediately** | **PASS** |
+| **7. Threat clears & recovery** | Zombie killed or leaves 15-block radius | Stays at 5 Hz | **Calms down, resumes stall interval** | **Calms down, resumes idle** | **PASS** |
 
 ---
 
-## 5. Накладные расходы производительности от укрепления
+## 5. Hardening Performance Overhead
 
-Измерение накладных расходов временной компенсации с помощью наносекундной инструментации JVM:
-- Обход сенсоров `BrainAccessor`: 4 записи в `LinkedHashMap`.
-- Общее время на троттлированный тик Brain: $\approx 18 \text{ наносекунд}$.
-- Количество аллокаций: **0 байт (нулевая аллокация)**.
-- Стоимость пространственного поиска: **0 запросов AABB, 0 обходов секций сущностей**.
+Measuring time-compensation overhead via JVM nanosecond instrumentation:
+- `BrainAccessor` sensor traversal: 4 entries in a `LinkedHashMap`.
+- Total time per throttled Brain tick: $\approx 18 \text{ nanoseconds}$.
+- Allocation count: **0 bytes (zero allocation)**.
+- Spatial search cost: **0 AABB queries, 0 entity slice traversals**.
 
-Избегая broadphase-сканирования сущностей на каждом тике, троттлированный brain сохраняет полное преимущество по MSPT, полностью устраняя временной дрейф.
+By avoiding per-tick broadphase entity scans, the throttled brain preserves its full MSPT advantage while completely eliminating timing drift.
